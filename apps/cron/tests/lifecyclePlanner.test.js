@@ -229,6 +229,22 @@ describe('insights the user is unaware of', () => {
   });
 });
 
+describe('quiet hours', () => {
+  const routines = [...past(5, ['run']), day(TODAY, ['run'])];
+
+  it('holds a morning time set inside them until quiet hours end', () => {
+    const prefs = withDefaults({ morningTime: '05:30' });
+    expect(planNotifications(base({ routines, prefs, nowMinute: toMinutes('05:30') }))).toEqual([]);
+    expect(kinds(planNotifications(base({ routines, prefs, nowMinute: toMinutes('06:05') })))).toEqual(['morning']);
+  });
+
+  it('skips an evening time set inside them instead of sending it in the morning', () => {
+    const prefs = withDefaults({ eveningTime: '23:00' });
+    expect(planNotifications(base({ routines, prefs, nowMinute: toMinutes('23:00') }))).toEqual([]);
+    expect(only('evening', planNotifications(base({ routines, prefs, nowMinute: toMinutes('06:05') })))).toEqual([]);
+  });
+});
+
 it(`never sends more than ${DAILY_CAP} a day`, () => {
   const routines = [...past(6, ['run']), day(TODAY, ['run'])];
   expect(planNotifications(base({ routines, nowMinute: toMinutes('12:00'), sentToday: DAILY_CAP }))).toEqual([]);
