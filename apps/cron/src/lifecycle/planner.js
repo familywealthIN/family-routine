@@ -12,9 +12,10 @@
  *             insights for, but never opening them — show what they say
  *
  * Guardrails: each notification has a once-only key (logged before sending),
- * at most DAILY_CAP a day, scheduled ones only inside their hour window, and
- * people who have been away get only the re-engagement message — not a
- * morning brief every day for an app they stopped opening.
+ * at most DAILY_CAP a day, scheduled ones only inside their hour window and
+ * never inside quiet hours whatever the prefs say, and people who have been
+ * away get only the re-engagement message — not a morning brief every day for
+ * an app they stopped opening.
  */
 const moment = require('moment');
 const {
@@ -39,6 +40,9 @@ const TICK_CLOSES_AFTER = 30;
 
 const inWindow = (nowMinute, start) => start !== null
   && nowMinute >= start && nowMinute < start + WINDOW;
+const isQuiet = (nowMinute) => nowMinute >= QUIET_START || nowMinute < QUIET_END;
+/** A morning time picked inside the small hours waits for quiet hours to end. */
+const afterQuiet = (start) => (start !== null && start < QUIET_END ? QUIET_END : start);
 const clip = (text, n = MAX_BODY) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const findTask = (routine, id) => routine && (routine.tasklist || [])
@@ -227,6 +231,11 @@ function planNotifications(input) {
   const {
     nowMinute, prefs, today, sentKeys, sentToday,
   } = input;
+  // Quiet hours outrank the prefs: nothing is planned between 22:30 and 06:00,
+  // whatever time was saved. A morning time inside them is held until 06:00 by
+  // afterQuiet below; an evening one has no waking slot left today, so the
+  // end-of-day message is skipped rather than sent in the morning.
+  if (isQuiet(nowMinute)) return [];
   const todayRoutine = input.routines.find((r) => r.date === today);
   const ctx = {
     ...input,
@@ -235,9 +244,8 @@ function planNotifications(input) {
     away: daysAway(input.routines, today),
   };
   ctx.runs = streaks(ctx);
-  const morningAt = toMinutes(prefs.morningTime);
+  const morningAt = afterQuiet(toMinutes(prefs.morningTime));
   const eveningAt = toMinutes(prefs.eveningTime);
-  const quiet = nowMinute >= QUIET_START || nowMinute < QUIET_END;
   const active = ctx.away.days < AWAY_DAYS[0];
 
   const candidates = [];
@@ -247,7 +255,7 @@ function planNotifications(input) {
     if (n) candidates.push({ kind, key, ...n });
   };
 
-  add('streak', prefs.streak, !quiet, streakCelebration);
+  add('streak', prefs.streak, true, streakCelebration);
   add('morning', prefs.morning, active && inWindow(nowMinute, morningAt), morning);
   add('plan', prefs.plan, active && inWindow(nowMinute, morningAt + PLAN_AFTER_MORNING), plan);
   add('evening', prefs.evening, active && inWindow(nowMinute, eveningAt), evening);
