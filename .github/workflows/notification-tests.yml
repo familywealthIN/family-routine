@@ -137,6 +137,15 @@ jobs:
       - name: Write apps/android/local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > apps/android/local.properties
 
+      # `capacitor-cordova-android-plugins/` is generated and gitignored, and
+      # capacitor.build.gradle applies its cordova.variables.gradle, so a fresh
+      # checkout cannot configure the project without this. `update`, not
+      # `sync`: it rebuilds the native plugin config and, unlike `sync`, copies
+      # no web assets, so this job still needs no web bundle.
+      - name: Capacitor update (android)
+        working-directory: apps/web-app
+        run: npx cap update android
+
       # Only this app's own tests: the Capacitor template's ExampleUnitTest
       # asserts 2 + 2 and is not ours to keep green.
       - name: RoutineNotification and the cue it draws
