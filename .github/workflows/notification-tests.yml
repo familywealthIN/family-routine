@@ -142,14 +142,23 @@ jobs:
       # checkout cannot configure the project without this. `update`, not
       # `sync`: it rebuilds the native plugin config and, unlike `sync`, copies
       # no web assets, so this job still needs no web bundle.
+      # `capacitor-cordova-android-plugins/` is generated and gitignored, yet
+      # app/build.gradle depends on that module and capacitor.build.gradle
+      # applies its cordova.variables.gradle, so Gradle cannot configure the
+      # project without regenerating it.
+      #
+      # `cap update` also copies web assets, and it creates neither the assets
+      # directory nor the web build it copies from — both are gitignored, so
+      # both are absent here. The directory is made, and `dist` gets a
+      # placeholder rather than a real web build: these are JVM unit tests, so
+      # nothing ever loads a web asset, and building the bundle would cost a
+      # minute and the runtime config that goes with it.
       - name: Capacitor update (android)
         run: |
           set -e
-          # `cap update` writes capacitor.plugins.json into the assets dir and
-          # does not create it. Nothing under assets/ is tracked, so on a fresh
-          # checkout the directory is simply absent and the command dies on
-          # ENOENT.
-          mkdir -p apps/android/app/src/main/assets
+          mkdir -p apps/android/app/src/main/assets apps/web-app/dist
+          [ -f apps/web-app/dist/index.html ] \
+            || printf '<!doctype html><title>placeholder</title>\n' > apps/web-app/dist/index.html
           (cd apps/web-app && npx cap update android)
 
       # Only this app's own tests: the Capacitor template's ExampleUnitTest
