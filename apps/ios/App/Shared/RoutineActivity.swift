@@ -43,6 +43,47 @@ enum RoutineButtons {
     }
 }
 
+/// A tap on the card itself arrives as routinenotes://routine?routineId=…
+/// Pulled out of the plugin so it can be tested without Capacitor.
+enum RoutineCueLink {
+    static let scheme = "routinenotes"
+
+    /// The routine a card's own URL names, or nil for any other URL — the app
+    /// handles Google and Apple sign-in callbacks on the same delegate.
+    static func routineId(from url: URL) -> String? {
+        guard url.scheme == scheme else { return nil }
+        guard let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "routineId" })?.value,
+            !value.isEmpty
+        else { return nil }
+        return value
+    }
+}
+
+/// The push-to-start token as the server stores it: lowercase hex, which is
+/// what `registerLiveActivity` validates and the cron sends back to APNs.
+enum RoutineCueToken {
+    static func hex(_ data: Data) -> String {
+        data.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// The cron starts a new card for every cue, so the app keeps only the newest
+/// and ends the rest; otherwise a day's worth of them piles up on the lock
+/// screen. Every card goes stale a fixed time after it started, so the latest
+/// stale date is the newest card.
+enum RoutineCueCards {
+    static func newest(_ cards: [(id: String, staleDate: Date?)]) -> String? {
+        cards.max { ($0.staleDate ?? .distantPast) < ($1.staleDate ?? .distantPast) }?.id
+    }
+
+    /// The cards to end: everything but the newest.
+    static func stale(_ cards: [(id: String, staleDate: Date?)]) -> [String] {
+        guard let keep = newest(cards) else { return [] }
+        return cards.map(\.id).filter { $0 != keep }
+    }
+}
+
 /// Where a button tap waits for the web app: the intent runs in the app's
 /// process, possibly before the web view has loaded.
 enum RoutineCueInbox {

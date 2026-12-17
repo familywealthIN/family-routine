@@ -23,7 +23,6 @@ public class RoutineCuesPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
     ]
 
-    static let urlScheme = "routinenotes"
     private var startToken: String?
 
     override public func load() {
@@ -59,10 +58,7 @@ public class RoutineCuesPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func open(_ url: URL) {
-        guard url.scheme == RoutineCuesPlugin.urlScheme,
-              let routineId = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "routineId" })?.value
-        else { return }
+        guard let routineId = RoutineCueLink.routineId(from: url) else { return }
         notifyListeners("action", data: ["button": "tap", "routineId": routineId], retainUntilConsumed: true)
     }
 
@@ -72,7 +68,7 @@ public class RoutineCuesPlugin: CAPPlugin, CAPBridgedPlugin {
     private func watchStartTokens() {
         Task { [weak self] in
             for await data in Activity<RoutineActivityAttributes>.pushToStartTokenUpdates {
-                let token = data.map { String(format: "%02x", $0) }.joined()
+                let token = RoutineCueToken.hex(data)
                 self?.startToken = token
                 self?.notifyListeners("liveActivityToken", data: ["token": token], retainUntilConsumed: true)
             }
@@ -87,8 +83,8 @@ public class RoutineCuesPlugin: CAPPlugin, CAPBridgedPlugin {
         Task {
             for await _ in Activity<RoutineActivityAttributes>.activityUpdates {
                 let cards = Activity<RoutineActivityAttributes>.activities
-                let newest = cards.max { ($0.content.staleDate ?? .distantPast) < ($1.content.staleDate ?? .distantPast) }
-                for card in cards where card.id != newest?.id {
+                let stale = Set(RoutineCueCards.stale(cards.map { (id: $0.id, staleDate: $0.content.staleDate) }))
+                for card in cards where stale.contains(card.id) {
                     await card.end(nil, dismissalPolicy: .immediate)
                 }
             }

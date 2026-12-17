@@ -19,6 +19,26 @@ The branch is `origin/master` (31f250f) with `ios-lockscreen-buttons` (8817b46)
 merged in. It merged cleanly. That commit was written on Windows and has never
 been compiled. Getting it to build and run on a real iPhone is the job.
 
+### Status: step 1 of the checklist is done (2026-12-17, this Mac)
+
+It compiles and links. The Swift needed no changes; one build setting did.
+`OTHER_LDFLAGS` weak-linked AlarmKit unconditionally, and `-weak_framework` on
+a framework absent from the SDK is a hard link error, so the App target failed
+to link on anything below the iOS 26 SDK — including Xcode 16.2 here. It is now
+`$(ALARMKIT_LDFLAGS)`, set for every SDK and overridden to empty for
+`iphoneos1*` / `iphonesimulator1*` (15 through 18 are the only SDKs without
+AlarmKit, so a future SDK needs no edit). The same variable was added to the
+widget and the new test target, which had no weak link at all: built against
+the iOS 26 SDK, Swift autolinking would have linked AlarmKit strongly and the
+extension would have failed to load on iOS 17–25.
+
+Also on this Mac: `yarn install` was stale (`@capacitor-firebase/analytics`
+missing, so `pod install` could not resolve), and `Podfile.lock` had been
+committed without that pod or GoogleSignIn — `pod install` adds them back.
+Steps 2–8 still need a real iPhone; none has been connected to this machine.
+Unit tests for the notification layers now run without one — see
+`docs/notification-testing.md`.
+
 Tests that passed on Windows after the merge:
 
 | Suite | Result |
@@ -157,9 +177,16 @@ production. A build that points at the production API fails to register. Pick on
 
 When the device passes, run the cron, server and web-app jest suites again. Then open a
 PR from `app-release-work` to `master` and wait for the owner's go-ahead. Merging to
-master publishes to both stores (see `VERSION`). GitHub Actions is billing-blocked
-(since 27 Nov 2026), so its checks stay pending. Run the tests locally instead.
-TestFlight goes through Xcode Cloud, which `docs/local-pipeline.md` covers.
+master publishes to both stores (see `VERSION`).
+
+Actions do run: checked on 2026-12-17, 55 runs since 27 Nov 2026 and 44 of them
+green, macos-15 jobs included. An earlier revision of this file said Actions
+were billing-blocked from that date; that is no longer true, and was repeated
+from it into the notification workflow before being checked. What does still
+fail on a pull request is `mobile-build.yml`'s "Send build to TestFlight" step
+— every build and smoke-test job passes, and only the upload, which needs App
+Store Connect credentials a PR does not get, goes red. TestFlight goes through
+Xcode Cloud, which `docs/local-pipeline.md` covers.
 
 ---
 

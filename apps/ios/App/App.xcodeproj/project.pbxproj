@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B1A000000000000000ATEST /* RoutineCuesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A0000000000000008TEST /* RoutineCuesTests.swift */; };
+		B1A000000000000000BTEST /* RoutineActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7C64B08F77252F5853B989 /* RoutineActivity.swift */; };
 		12A4830BB7B235883AC3F8F5 /* RoutineWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CC3CFE8F26BD07D9B443D6AE /* RoutineWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -51,6 +53,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		B1A0000000000000008TEST /* RoutineCuesTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RoutineCuesTests.swift; sourceTree = "<group>"; };
+		B1A0000000000000009TEST /* RoutineCuesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RoutineCuesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		48B558FA91EDDDEF28E2C744 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4E7D9C0E0C439CD7C11FEF53 /* RoutineAlarms.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RoutineAlarms.swift; sourceTree = "<group>"; };
@@ -76,6 +80,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		B1A0000000000000005TEST /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3011FED79650016851F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -94,6 +105,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		B1A0000000000000007TEST /* RoutineCuesTests */ = {
+			isa = PBXGroup;
+			children = (
+				B1A0000000000000008TEST /* RoutineCuesTests.swift */,
+			);
+			name = RoutineCuesTests;
+			path = RoutineCuesTests;
+			sourceTree = "<group>";
+		};
 		27E2DDA53C4D2A4D1A88CE4A /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -111,6 +131,7 @@
 				27E2DDA53C4D2A4D1A88CE4A /* Frameworks */,
 				758F143CD5A6751C9B36F5E2 /* Shared */,
 				50C19F827933537C88D753A8 /* RoutineWidget */,
+				B1A0000000000000007TEST /* RoutineCuesTests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -119,6 +140,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				CC3CFE8F26BD07D9B443D6AE /* RoutineWidget.appex */,
+				B1A0000000000000009TEST /* RoutineCuesTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -175,6 +197,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		B1A0000000000000000TEST /* RoutineCuesTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1A0000000000000001TEST /* Build configuration list for PBXNativeTarget "RoutineCuesTests" */;
+			buildPhases = (
+				B1A0000000000000004TEST /* Sources */,
+				B1A0000000000000005TEST /* Frameworks */,
+				B1A0000000000000006TEST /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RoutineCuesTests;
+			productName = RoutineCuesTests;
+			productReference = B1A0000000000000009TEST /* RoutineCuesTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		48ADB24FBE217A121B95CEE9 /* RoutineWidget */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 00C785C0E5A973EEE4B05DB8 /* Build configuration list for PBXNativeTarget "RoutineWidget" */;
@@ -244,11 +283,19 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				48ADB24FBE217A121B95CEE9 /* RoutineWidget */,
+				B1A0000000000000000TEST /* RoutineCuesTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		B1A0000000000000006TEST /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		40262090464F0FBA9A66F2D7 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -309,6 +356,15 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		B1A0000000000000004TEST /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1A000000000000000ATEST /* RoutineCuesTests.swift in Sources */,
+				B1A000000000000000BTEST /* RoutineActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -362,9 +418,59 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		B1A0000000000000002TEST /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALARMKIT_LDFLAGS = "-weak_framework AlarmKit";
+				"ALARMKIT_LDFLAGS[sdk=iphoneos1*]" = "";
+				"ALARMKIT_LDFLAGS[sdk=iphonesimulator1*]" = "";
+				CODE_SIGNING_ALLOWED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.2.3;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(ALARMKIT_LDFLAGS)",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.routine.note.RoutineCuesTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		B1A0000000000000003TEST /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALARMKIT_LDFLAGS = "-weak_framework AlarmKit";
+				"ALARMKIT_LDFLAGS[sdk=iphoneos1*]" = "";
+				"ALARMKIT_LDFLAGS[sdk=iphonesimulator1*]" = "";
+				CODE_SIGNING_ALLOWED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.2.3;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(ALARMKIT_LDFLAGS)",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.routine.note.RoutineCuesTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		17CD246F635B0B379189A35B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ALARMKIT_LDFLAGS = "-weak_framework AlarmKit";
+				"ALARMKIT_LDFLAGS[sdk=iphoneos1*]" = "";
+				"ALARMKIT_LDFLAGS[sdk=iphonesimulator1*]" = "";
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Manual;
@@ -375,6 +481,10 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.2.3;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(ALARMKIT_LDFLAGS)",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.routine.note.RoutineWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -387,6 +497,9 @@
 		3D7027B00B3CE461CB3BED81 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ALARMKIT_LDFLAGS = "-weak_framework AlarmKit";
+				"ALARMKIT_LDFLAGS[sdk=iphoneos1*]" = "";
+				"ALARMKIT_LDFLAGS[sdk=iphonesimulator1*]" = "";
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
@@ -398,6 +511,10 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.2.3;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(ALARMKIT_LDFLAGS)",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.routine.note.RoutineWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "match AppStore com.routine.note.RoutineWidget";
@@ -518,6 +635,9 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */;
 			buildSettings = {
+				ALARMKIT_LDFLAGS = "-weak_framework AlarmKit";
+				"ALARMKIT_LDFLAGS[sdk=iphoneos1*]" = "";
+				"ALARMKIT_LDFLAGS[sdk=iphonesimulator1*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Manual;
@@ -533,8 +653,7 @@
 					ActivityKit,
 					"-weak_framework",
 					AppIntents,
-					"-weak_framework",
-					AlarmKit,
+					"$(ALARMKIT_LDFLAGS)",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.routine.note;
@@ -553,6 +672,9 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */;
 			buildSettings = {
+				ALARMKIT_LDFLAGS = "-weak_framework AlarmKit";
+				"ALARMKIT_LDFLAGS[sdk=iphoneos1*]" = "";
+				"ALARMKIT_LDFLAGS[sdk=iphonesimulator1*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Manual;
@@ -568,8 +690,7 @@
 					ActivityKit,
 					"-weak_framework",
 					AppIntents,
-					"-weak_framework",
-					AlarmKit,
+					"$(ALARMKIT_LDFLAGS)",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.routine.note;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -587,6 +708,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		B1A0000000000000001TEST /* Build configuration list for PBXNativeTarget "RoutineCuesTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1A0000000000000002TEST /* Debug */,
+				B1A0000000000000003TEST /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		00C785C0E5A973EEE4B05DB8 /* Build configuration list for PBXNativeTarget "RoutineWidget" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
