@@ -14,7 +14,7 @@ public class RoutineMessagingService extends MessagingService {
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
-        if (remoteMessage.getNotification() == null && "app".equals(remoteMessage.getData().get("display"))) {
+        if (RoutineNotification.shouldDrawInApp(remoteMessage.getNotification() != null, remoteMessage.getData())) {
             RoutineNotification.show(this, remoteMessage.getMessageId(), remoteMessage.getData());
         }
         super.onMessageReceived(remoteMessage);
