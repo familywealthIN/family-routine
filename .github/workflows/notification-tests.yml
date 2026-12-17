@@ -143,8 +143,14 @@ jobs:
       # `sync`: it rebuilds the native plugin config and, unlike `sync`, copies
       # no web assets, so this job still needs no web bundle.
       - name: Capacitor update (android)
-        working-directory: apps/web-app
-        run: npx cap update android
+        run: |
+          set -e
+          # `cap update` writes capacitor.plugins.json into the assets dir and
+          # does not create it. Nothing under assets/ is tracked, so on a fresh
+          # checkout the directory is simply absent and the command dies on
+          # ENOENT.
+          mkdir -p apps/android/app/src/main/assets
+          (cd apps/web-app && npx cap update android)
 
       # Only this app's own tests: the Capacitor template's ExampleUnitTest
       # asserts 2 + 2 and is not ours to keep green.
@@ -198,6 +204,23 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -resultBundlePath "$RUNNER_TEMP/RoutineCuesTests.xcresult" \
             CODE_SIGNING_ALLOWED=NO
+
+      # The widget draws the Live Activity and, on iOS 26, the alarm UI. It
+      # depends on no pods, so it compiles here without CocoaPods — against
+      # whichever SDK XCODE_VERSION pins. That matters: AlarmKit only exists
+      # from the iOS 26 SDK, and this target had no weak link for it at all,
+      # which a build on an older SDK could never have shown.
+      - name: Compile the widget extension
+        working-directory: apps/ios/App
+        run: |
+          set -e
+          xcodebuild build \
+            -project App.xcodeproj \
+            -target RoutineWidget \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/widget"
 
       - name: Upload result bundle
         if: always()
