@@ -52,10 +52,21 @@ const BANNED = /\b(fail(ed|ure)?|lazy|shame|ashamed|guilt|guilty|disappoint\w*|p
 const LINK = /(https?:\/\/|www\.)/i;
 // Emoji and pictographs: technical symbols (⏰), misc symbols, dingbats, U+1F000+.
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}]/gu;
-// A count written just before "this week", in the same clause.
-const THIS_WEEK_COUNT = /\b(\d+|zero|one|two|three|four|five|six|seven|once|twice)\b(?! more)[^.!?;—–\d]{0,30}?\bthis week\b/gi;
+// A count written in the same clause as "this week", on either side of it
+// ("3 times this week", "your 3rd this week", "this week you've done it 3
+// times"): the rolling 7-day figure is a legal number — it is in the facts —
+// so only the wording tells a false weekly claim from a true one. After
+// "this week" a comma ends the clause too, so a count in the next one
+// ("your first this week, 3 of the last 7") is not read as a weekly count.
+const COUNT = '\\d+(?:st|nd|rd|th)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|once|twice';
+const THIS_WEEK_COUNT = new RegExp(
+  `\\b(${COUNT})\\b(?! more)[^.!?;—–\\d]{0,30}?\\bthis week\\b`
+  + `|\\bthis week\\b[^.!?;,—–\\d]{0,30}?\\b(${COUNT})\\b`,
+  'gi',
+);
 const COUNT_WORDS = {
   zero: 0, one: 1, once: 1, two: 2, twice: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
+  eight: 8, nine: 9, ten: 10,
 };
 
 const SYSTEM = `You write one push notification that cues a person to start a habit right now.
@@ -229,7 +240,8 @@ function validateCue(out, ctx) {
   if (invented) return `invented-number:${invented}`;
   const weekCounts = [ctx.doneThisWeek, ctx.doneThisWeekIfDoneToday];
   const notThisWeek = [...both.matchAll(THIS_WEEK_COUNT)]
-    .map(([, n]) => (n.toLowerCase() in COUNT_WORDS ? COUNT_WORDS[n.toLowerCase()] : Number(n)))
+    .map(([, before, after]) => String(before || after).toLowerCase())
+    .map((n) => (n in COUNT_WORDS ? COUNT_WORDS[n] : parseInt(n, 10))) // "3rd" → 3
     .find((n) => !weekCounts.includes(n));
   if (notThisWeek !== undefined) return `not-this-week:${notThisWeek}`;
   // The first step is the cue: copy that skips it is a generic reminder.
