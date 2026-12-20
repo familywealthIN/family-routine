@@ -5,9 +5,12 @@
  *
  * The defect (the tick arrived with the agent-points refusal beside it: "This
  * routine is worth 0 points · An agent here could never finish…") was fixed by
- * 9e8e2ad: `completeFromRoute` (RoutineFocus.vue:2945) passes `fireAgent: false`,
- * so `onRoutineTicked`'s gate (:2262) never reaches `fireAgentWhenReady`, whose
- * first act is `refuseAgentWithoutPoints` (:2533).
+ * 9e8e2ad: `completeFromRoute` (RoutineFocus.vue:2979) passes `fireAgent: false`,
+ * so `onRoutineTicked`'s gate (:2268) never reaches the start path, whose first
+ * act is still `refuseAgentWithoutPoints` (:2531). On develop that gate calls
+ * `startAgentAndAnnounce` (:2563, added by D-08's fix), which wraps
+ * `fireAgentWhenReady` (:2530) — both are bound below so the real guard chain is
+ * what runs, whichever of the two the gate names.
  *
  * What `routineFocusDeepLinks.test.js` and the D-05/D-06 files pin is the option
  * object handed to a STUBBED `tickRoutine`; all three stub the guard itself
@@ -110,7 +113,8 @@ const vmFor = (tasklist) => {
   [
     'maybeDispatchRouteAction', 'routeRowSettled', 'awaitRouteSettle', 'completeFromRoute',
     'notifyRouteRefused', 'onRingAction', 'blockedBySkip', 'canAffordRedeem', 'getRedeemCost',
-    'tickRoutine', 'onRoutineTicked', 'fireAgentWhenReady', 'refuseAgentWithoutPoints',
+    'tickRoutine', 'onRoutineTicked', 'startAgentAndAnnounce', 'fireAgentWhenReady',
+    'refuseAgentWithoutPoints',
   ].forEach((name) => { vm[name] = methods[name].bind(vm); });
   Object.defineProperty(vm, 'focusRow', {
     get() { return this.rows.find((r) => r.id === this.focusRoutineId) || null; },
