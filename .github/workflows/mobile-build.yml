@@ -505,15 +505,27 @@ jobs:
 
   distribute-ios:
     name: Send build to TestFlight
-    # Chained behind the simulator smoke test, mirroring the Android lane, for two
-    # reasons. It stops a build that cannot even launch from reaching testers; and
-    # it keeps this workflow down to one macos-15 job at a time. Hosted macOS
-    # capacity is the scarce resource here: when this job only needed build-web it
-    # started alongside build-ios, and on 2026-12-22 (run 51015145790) the pair
-    # contended for runners until build-ios was killed at GitHub's 15-minute queue
-    # limit without ever being assigned one.
-    needs: smoke-ios
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Chained behind the simulator smoke test, mirroring the Android lane, so a
+    # build that cannot even launch never reaches testers, and so this workflow
+    # asks for one macos-15 runner at a time instead of two. Hosted macOS capacity
+    # is the scarce resource here: when this job only needed build-web it started
+    # alongside build-ios, and in run 51015145790 the pair contended until
+    # build-ios was killed without ever being assigned a runner.
+    #
+    # But `needs:` alone made TestFlight hostage to the smoke job winning a runner
+    # too. In run 51078029554 smoke-ios was itself starved and cancelled, and this
+    # job was skipped without the signing fix it existed to prove. So the gate is
+    # on the smoke job's *result*: a genuine `failure` still blocks the upload,
+    # while a `cancelled` one (never assigned a runner, zero steps) does not.
+    # build-ios must still have succeeded outright — that is what produces the
+    # code being shipped.
+    needs: [build-ios, smoke-ios]
+    if: >-
+      always()
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && needs.build-ios.result == 'success'
+      && needs.smoke-ios.result != 'failure'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
