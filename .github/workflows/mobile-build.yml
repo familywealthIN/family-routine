@@ -36,6 +36,11 @@ on:
         type: boolean
         required: false
         default: false
+      signing_check:
+        description: 'Resolve both signing profiles and stop (~2 min, nothing else runs)'
+        type: boolean
+        required: false
+        default: false
 
 env:
   NODE_VERSION: '20'
@@ -50,6 +55,9 @@ env:
 jobs:
   build-web:
     name: Build web bundle
+    # A signing check needs no web bundle, and this job is the root of both build
+    # graphs, so standing it down leaves the signing job alone in the run.
+    if: '!(github.event_name == ''workflow_dispatch'' && inputs.signing_check)'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -289,7 +297,7 @@ jobs:
     needs: build-web
     # Stands down for a TestFlight-only dispatch so the upload is the single
     # macos-15 job in the run and does not have to win a runner twice over.
-    if: '!(github.event_name == ''workflow_dispatch'' && inputs.testflight_only)'
+    if: '!(github.event_name == ''workflow_dispatch'' && (inputs.testflight_only || inputs.signing_check))'
     # macos-15, not macos-14: that image tops out at Xcode 16.2 and has no 26.x,
     # so it cannot build with the toolchain the release lane requires.
     runs-on: macos-15
@@ -620,6 +628,42 @@ jobs:
   # ---------------------------------------------------------------------------
   # Signing bootstrap — manual, opt-in, and the only job here that writes.
   # ---------------------------------------------------------------------------
+
+  # The cheap signing probe. Resolves both provisioning profiles with the real
+  # credentials and stops — no CocoaPods, no Node, no web bundle, no archive, no
+  # upload. Around two minutes of a macos-15 runner instead of twenty-five.
+  #
+  # Worth having because signing is what has actually been failing, and because
+  # hosted macOS runners have been scarce: when a runner is this hard to come by,
+  # spending one on a full archive to learn something a two-minute job settles is
+  # a bad trade. Run this first; only start the real lane once it is green.
+  signing-check:
+    name: Verify iOS signing profiles
+    if: github.event_name == 'workflow_dispatch' && inputs.signing_check
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+
+      - name: Configure match SSH access
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MATCH_DEPLOY_KEY }}
+
+      - name: Resolve signing profiles
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: bundle exec fastlane ios verify_signing
 
   # Registers the widget extension's App ID with App Store Connect and mints its
   # App Store provisioning profile into the match repo. Until this has run, both

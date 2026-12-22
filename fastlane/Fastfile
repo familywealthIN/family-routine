@@ -200,6 +200,47 @@ platform :ios do
     )
   end
 
+  desc 'Resolve both signing profiles and stop — no pods, no archive, no upload'
+  # The cheap half of pr_testflight. Signing is the part that has been failing,
+  # and it is settled in the first ninety seconds; the archive and upload that
+  # follow it in the real lane take another twenty-odd minutes of a macos-15
+  # runner to tell you nothing new about it. This proves match and sigh resolve
+  # both profiles against the real credentials, so the expensive lane is only
+  # worth starting once this is green.
+  lane :verify_signing do
+    setup_ci
+    match(type: 'appstore', readonly: true, app_identifier: [APP_IDENTIFIER])
+    fetch_widget_profile
+
+    # Assert rather than trust: match and sigh both report success in cases where
+    # the profile is not actually usable, which is exactly how the read-only
+    # deploy key went unnoticed. gym resolves profiles by name off disk, so check
+    # the names are really there.
+    #
+    # Both directories, because Xcode 16 moved the location: the UserData path is
+    # where Xcode 16+ installs and the MobileDevice one is the pre-16 location,
+    # which on a current machine may not exist at all. Globbing only the old path
+    # finds nothing and fails a build that is in fact signed correctly.
+    profile_dirs = [
+      '~/Library/Developer/Xcode/UserData/Provisioning Profiles',
+      '~/Library/MobileDevice/Provisioning Profiles'
+    ]
+    installed = profile_dirs.flat_map { |d| Dir.glob(File.expand_path("#{d}/*.mobileprovision")) }
+    UI.message("Searched: #{profile_dirs.join(', ')} (#{installed.length} profile(s) on disk)")
+
+    found = installed.map do |path|
+      plist = `security cms -D -i "#{path}" 2>/dev/null`
+      plist[%r{<key>Name</key>\s*<string>([^<]+)</string>}, 1]
+    end.compact
+
+    UI.message("Installed profiles: #{found.inspect}")
+
+    [IOS_PROFILE, WIDGET_PROFILE].each do |name|
+      UI.user_error!("Profile '#{name}' did not get installed; gym would fail to export") unless found.include?(name)
+      UI.success("#{name} ✓")
+    end
+  end
+
   desc 'App ID and App Store profile for the widget extension (run once)'
   # Every other iOS lane takes match read-only, so the widget's profile has to be
   # minted by this one before `pr_testflight` or `release` can sign anything.
