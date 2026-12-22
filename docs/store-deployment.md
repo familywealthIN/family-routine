@@ -447,18 +447,20 @@ side — any build signed with it stops being uploadable) followed by a fresh
 seed. The account holds **1 of 20** distribution certificates today, so there is
 ample headroom, but `nuke` is the only way back from a lost passphrase.
 
-### The widget extension's profile (added 2026-10-30, NOT yet seeded)
+### The widget extension's profile (added 2026-10-30, fetched from Apple since 2026-12-22)
 
 The iOS app embeds `RoutineWidget` (`com.routine.note.RoutineWidget`), the
 extension that draws routine Live Activities and alarm cards. It needs its own
 App ID and App Store profile in match. Every lane takes match read-only, so the
 profile has to be minted by `setup_widget_signing`, which takes it read-write.
 
-**Status as of 2026-12-22: half done, and the missing half is the half that
-matters.** The App ID is registered with App Store Connect and the profile
-`match AppStore com.routine.note.RoutineWidget` exists and is ACTIVE on Apple's
-side. It is **not** in the certificates repo, so `pr_testflight` and `release`
-still stop at:
+**Status as of 2026-12-22.** The App ID is registered with App Store Connect and
+the profile `match AppStore com.routine.note.RoutineWidget` exists and is ACTIVE
+on Apple's side. It is **not** in the certificates repo, and both iOS lanes now
+work around that by fetching it from App Store Connect directly rather than from
+match — see *How the lanes handle it today* below.
+
+Before that change they stopped at:
 
 ```
 No matching provisioning profiles found for 'AppStore_com.routine.note.RoutineWidget.mobileprovision'
@@ -486,9 +488,47 @@ job reports success having stored nothing. The `setup-widget-signing` job in
 mistaken for success again — but the job still cannot succeed until it is given a
 credential that can write to the certificates repo.
 
-#### How to actually finish it
+#### How the lanes handle it today
 
-Either route works; both need something only the owner has.
+`release` and `pr_testflight` both run match for `com.routine.note` only, then
+call the `fetch_widget_profile` private lane, which is `sigh` in readonly mode:
+
+```ruby
+get_provisioning_profile(
+  app_identifier: WIDGET_IDENTIFIER,
+  provisioning_name: WIDGET_PROFILE,
+  ignore_profiles_with_different_name: true,
+  readonly: true,
+  output_path: File.join(BUILD_DIR, 'profiles')
+)
+```
+
+It authenticates with the same App Store Connect API key `before_all` already
+sets up, downloads the ACTIVE profile and installs it, so `gym` can resolve the
+name the RoutineWidget Release config asks for. Verified against Apple on
+2026-12-22: `Found 1 matching profile(s)`, installing
+`match AppStore com.routine.note.RoutineWidget`
+(`NJ3L9A8F3R.com.routine.note.RoutineWidget`, expires 2027-09-06).
+
+`readonly: true` is deliberate — the lane must only ever fetch. Minting a
+replacement would produce a profile under a name nothing references and fail
+later, in the export, where the cause is much harder to read.
+`ignore_profiles_with_different_name: true` stops sigh falling back to any other
+profile for the identifier.
+
+**Both lanes do this, deliberately.** A PR lane that signs differently from the
+release lane can go green on a build the release lane cannot produce.
+
+The trade-off is that the widget's profile is no longer reproducible from the
+match repo: it lives only at Apple. Seeding it into match (below) and reverting
+these two lanes to `app_identifier: [APP_IDENTIFIER, WIDGET_IDENTIFIER]` is the
+cleaner end state, and the profile name is unchanged precisely so that is a
+drop-in swap.
+
+#### How to put it in match properly
+
+Not required for TestFlight any more, but it is the cleaner end state. Either
+route works; both need something only the owner has.
 
 1. **From a Mac** (what the original procedure assumed). Needs `MATCH_PASSWORD`,
    which is in the repo secrets and in no keychain on the build Mac. The repo is

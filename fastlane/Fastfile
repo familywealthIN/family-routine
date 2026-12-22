@@ -35,7 +35,18 @@ IOS_PROFILE     = "match AppStore #{APP_IDENTIFIER}".freeze
 # target's profile onto the other.
 WIDGET_IDENTIFIER = "#{APP_IDENTIFIER}.RoutineWidget".freeze
 WIDGET_PROFILE    = "match AppStore #{WIDGET_IDENTIFIER}".freeze
-IOS_IDENTIFIERS   = [APP_IDENTIFIER, WIDGET_IDENTIFIER].freeze
+
+# The two targets' profiles come from different places, which is not the shape
+# you would choose but is the shape the credentials allow. The app's profile is
+# in the match repo. The widget's is not, and cannot be put there from CI: the
+# deploy key is read-only by design, and match answers a failed push by printing
+# the error and exiting 0 (see docs/store-deployment.md). Since the widget's
+# profile already exists and is ACTIVE at Apple, it is fetched from App Store
+# Connect instead, with the API key every iOS lane already authenticates with.
+#
+# Both lanes do this identically and on purpose: a PR lane that signs
+# differently from the release lane can go green on a build the release lane
+# cannot produce, which is the failure this repo has been bitten by before.
 
 # Store listing text and screenshots are only synced when explicitly asked for.
 # The default is binary-only: an accidental push of an empty fastlane/metadata
@@ -111,7 +122,8 @@ platform :ios do
   desc 'Archive for iPhone + iPad and submit to the App Store'
   lane :release do
     setup_ci
-    match(type: 'appstore', readonly: true, app_identifier: IOS_IDENTIFIERS)
+    match(type: 'appstore', readonly: true, app_identifier: [APP_IDENTIFIER])
+    fetch_widget_profile
     stamp_build_number
 
     gym(
@@ -158,7 +170,8 @@ platform :ios do
   # released — a used-but-unreleased one is fine, an approved one is not.
   lane :pr_testflight do
     setup_ci
-    match(type: 'appstore', readonly: true, app_identifier: IOS_IDENTIFIERS)
+    match(type: 'appstore', readonly: true, app_identifier: [APP_IDENTIFIER])
+    fetch_widget_profile
     stamp_build_number
 
     gym(
@@ -213,6 +226,28 @@ platform :ios do
       UI.success("Registered #{WIDGET_IDENTIFIER}")
     end
     match(type: 'appstore', readonly: false, app_identifier: [WIDGET_IDENTIFIER])
+  end
+
+  # Downloads the widget extension's App Store profile straight from Apple and
+  # installs it, so gym can resolve the name the Xcode project asks for
+  # (PROVISIONING_PROFILE_SPECIFIER on the RoutineWidget Release config).
+  #
+  # readonly is the safety rail. This must only ever fetch: if the profile is
+  # missing the right outcome is a hard failure, because silently minting a
+  # replacement would hand gym a profile under a name nothing references, and
+  # the export would fail later and less legibly. `match AppStore <id>` is
+  # match's own naming convention, kept so that seeding the profile into the
+  # match repo later (docs/store-deployment.md) is a drop-in swap back.
+  private_lane :fetch_widget_profile do
+    get_provisioning_profile(
+      app_identifier: WIDGET_IDENTIFIER,
+      provisioning_name: WIDGET_PROFILE,
+      # Without this, sigh falls back to any profile for the identifier when the
+      # name does not match, which would quietly sign with the wrong one.
+      ignore_profiles_with_different_name: true,
+      readonly: true,
+      output_path: File.join(BUILD_DIR, 'profiles')
+    )
   end
 
   # Two workflows upload iOS builds and github.run_number is scoped per workflow
