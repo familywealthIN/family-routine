@@ -31,6 +31,11 @@ on:
         type: boolean
         required: false
         default: false
+      testflight_only:
+        description: 'Archive and upload to TestFlight only, skipping the build and smoke jobs'
+        type: boolean
+        required: false
+        default: false
 
 env:
   NODE_VERSION: '20'
@@ -282,6 +287,9 @@ jobs:
   build-ios:
     name: Build iOS (unsigned)
     needs: build-web
+    # Stands down for a TestFlight-only dispatch so the upload is the single
+    # macos-15 job in the run and does not have to win a runner twice over.
+    if: '!(github.event_name == ''workflow_dispatch'' && inputs.testflight_only)'
     # macos-15, not macos-14: that image tops out at Xcode 16.2 and has no 26.x,
     # so it cannot build with the toolchain the release lane requires.
     runs-on: macos-15
@@ -382,7 +390,7 @@ jobs:
   smoke-ios:
     name: Smoke test iOS (boot simulator + launch app)
     needs: build-ios
-    if: github.event_name != 'workflow_dispatch' || inputs.smoke_test
+    if: (github.event_name != 'workflow_dispatch' || inputs.smoke_test) && !inputs.testflight_only
     # Must match build-ios: a simulator can only run a build made for its own
     # runtime, and macos-14 has no iOS 26 runtime.
     runs-on: macos-15
@@ -519,13 +527,25 @@ jobs:
     # while a `cancelled` one (never assigned a runner, zero steps) does not.
     # build-ios must still have succeeded outright — that is what produces the
     # code being shipped.
+    #
+    # The workflow_dispatch arm is the manual escape hatch for exactly the
+    # situation above: on a day when macOS runners are scarce, a PR run has to win
+    # two or three in a row and may never get past the first. Dispatched with
+    # testflight_only, build-ios and smoke-ios stand down and this is the only
+    # macos-15 job in the run, so it needs one runner rather than three. It still
+    # archives from scratch, so code that does not compile fails here anyway.
     needs: [build-ios, smoke-ios]
     if: >-
       always()
-      && github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && needs.build-ios.result == 'success'
-      && needs.smoke-ios.result != 'failure'
+      && (
+           (
+             github.event_name == 'pull_request'
+             && github.event.pull_request.head.repo.full_name == github.repository
+             && needs.build-ios.result == 'success'
+             && needs.smoke-ios.result != 'failure'
+           )
+           || (github.event_name == 'workflow_dispatch' && inputs.testflight_only)
+         )
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -593,8 +613,8 @@ jobs:
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.run_number }}
+          PR_TITLE: ${{ github.event.pull_request.title || format('manual dispatch from {0}', github.ref_name) }}
         run: bundle exec fastlane ios pr_testflight
 
   # ---------------------------------------------------------------------------
