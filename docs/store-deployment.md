@@ -447,23 +447,70 @@ side — any build signed with it stops being uploadable) followed by a fresh
 seed. The account holds **1 of 20** distribution certificates today, so there is
 ample headroom, but `nuke` is the only way back from a lost passphrase.
 
-### The widget extension's profile (added 2026-10-30)
+### The widget extension's profile (added 2026-10-30, NOT yet seeded)
 
 The iOS app embeds `RoutineWidget` (`com.routine.note.RoutineWidget`), the
 extension that draws routine Live Activities and alarm cards. It needs its own
-App ID and App Store profile in match. CI's deploy key is read-only, so that
-profile is made once from a Mac, the same way the app's was seeded:
+App ID and App Store profile in match. Every lane takes match read-only, so the
+profile has to be minted by `setup_widget_signing`, which takes it read-write.
 
-```bash
-export MATCH_GIT_URL="https://github.com/familywealth/certificates.git"
-export MATCH_PASSWORD=…  ASC_KEY_ID=…  ASC_ISSUER_ID=…  ASC_KEY_P8_B64=…
-bundle exec fastlane ios setup_widget_signing
+**Status as of 2026-12-22: half done, and the missing half is the half that
+matters.** The App ID is registered with App Store Connect and the profile
+`match AppStore com.routine.note.RoutineWidget` exists and is ACTIVE on Apple's
+side. It is **not** in the certificates repo, so `pr_testflight` and `release`
+still stop at:
+
+```
+No matching provisioning profiles found for 'AppStore_com.routine.note.RoutineWidget.mobileprovision'
+Provisioning profiles in your repo for type `appstore`:
+- 'AppStore_com.routine.note.mobileprovision'
+[!] No matching provisioning profiles found and cannot create a new one because you enabled `readonly`.
 ```
 
-It registers the App ID if missing and runs match for that identifier only, so
-it reuses the existing distribution certificate. Until it has run, both
-`pr_testflight` and `release` stop at `match` with no profile for
-`com.routine.note.RoutineWidget`. The unsigned simulator build doesn't need it.
+#### Why CI cannot finish it
+
+`MATCH_DEPLOY_KEY` is `routine-notes-ci-readonly`, a read-only deploy key, which
+is the right posture for a lane that only ever needs to read. Running
+`setup_widget_signing` on a runner therefore gets as far as creating the profile
+at Apple and then fails to store it:
+
+```
+Pushing changes to remote git repo...
+ERROR: The key you are authenticating with has been marked as read only.
+Couldn't commit or push changes back to git...
+```
+
+**match does not fail the lane on that.** It prints the error and exits 0, so the
+job reports success having stored nothing. The `setup-widget-signing` job in
+`mobile-build.yml` now greps for that line and fails on it, so this cannot be
+mistaken for success again — but the job still cannot succeed until it is given a
+credential that can write to the certificates repo.
+
+#### How to actually finish it
+
+Either route works; both need something only the owner has.
+
+1. **From a Mac** (what the original procedure assumed). Needs `MATCH_PASSWORD`,
+   which is in the repo secrets and in no keychain on the build Mac. The repo is
+   reachable over https and `grvpanchalus` has `push` on
+   `familywealth/certificates`, so no new key is needed:
+
+   ```bash
+   export MATCH_GIT_URL="https://github.com/familywealth/certificates.git"
+   export MATCH_PASSWORD=…  ASC_KEY_ID=…  ASC_ISSUER_ID=…  ASC_KEY_P8_B64=…
+   bundle exec fastlane ios setup_widget_signing
+   ```
+
+2. **From CI**, by giving the bootstrap job a write credential — a second deploy
+   key with write access stored as its own secret, or a PAT with `contents:write`
+   on the certificates repo via `MATCH_GIT_BASIC_AUTHORIZATION`. Note that adding
+   a deploy key needs **admin** on `familywealth/certificates`, and
+   `grvpanchalus` has only `push` there.
+
+Either way it is idempotent: it registers the App ID if missing and runs match for
+that identifier only, reusing the distribution certificate already in the repo
+(the account is at 1 of 20). The unsigned simulator build and the smoke test
+never need it.
 
 
 ## Verifying before you trust it

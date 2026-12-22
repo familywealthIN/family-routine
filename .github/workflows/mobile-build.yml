@@ -621,6 +621,12 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.MATCH_DEPLOY_KEY }}
 
+      # match does NOT fail the lane when it cannot push: it prints "Couldn't
+      # commit or push changes back to git" in red, then exits 0 and reports
+      # success. On 2026-12-22 (job 157676847831) that made this job go green
+      # having created the profile on Apple's side and stored it nowhere, which
+      # is worse than failing — the next pr_testflight still died at match. So
+      # the output is checked for that line and the job fails loudly on it.
       - name: Register bundle ID and mint profile
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -628,4 +634,10 @@ jobs:
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-        run: bundle exec fastlane ios setup_widget_signing
+        run: |
+          set -o pipefail
+          bundle exec fastlane ios setup_widget_signing 2>&1 | tee "$RUNNER_TEMP/match.log"
+          if grep -q "Couldn't commit or push changes back to git" "$RUNNER_TEMP/match.log"; then
+            echo "::error::match could not write to the certificates repo, so the profile was not stored. MATCH_DEPLOY_KEY is the read-only key 'routine-notes-ci-readonly'; this job needs a write-capable credential. See docs/store-deployment.md."
+            exit 1
+          fi
