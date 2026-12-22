@@ -187,17 +187,23 @@ platform :ios do
     )
   end
 
-  desc 'Once, from a Mac: App ID and App Store profile for the widget extension'
-  # CI's match key is read-only on purpose, so the widget's profile is made
-  # here, the way the app's was seeded (docs/store-deployment.md):
+  desc 'App ID and App Store profile for the widget extension (run once)'
+  # Every other iOS lane takes match read-only, so the widget's profile has to be
+  # minted by this one before `pr_testflight` or `release` can sign anything.
   #
-  #   MATCH_GIT_URL=https://github.com/familywealth/certificates.git \
-  #   MATCH_PASSWORD=… ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_P8_B64=… \
-  #   bundle exec fastlane ios setup_widget_signing
+  # Run it from CI rather than a Mac — `gh workflow run mobile-build.yml --ref
+  # <branch> -f setup_widget_signing=true`. The runner already has MATCH_PASSWORD
+  # and the match deploy key as secrets, so nobody has to hold the passphrase
+  # locally to bootstrap signing. It still works from a Mac with the environment
+  # in docs/store-deployment.md, if the match repo is reachable over https there.
   #
   # Only this identifier: match reuses the distribution certificate already in
   # the repo, so no certificate is created. Running it again changes nothing.
   lane :setup_widget_signing do
+    # match imports the certificate into a keychain, so on a runner there has to
+    # be one it can unlock. Detects CI itself and does nothing on a developer Mac.
+    setup_ci
+
     unless Spaceship::ConnectAPI::BundleId.find(WIDGET_IDENTIFIER)
       Spaceship::ConnectAPI::BundleId.create(
         name: 'Routine Notes Widget',

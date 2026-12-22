@@ -26,6 +26,11 @@ on:
         type: boolean
         required: false
         default: true
+      setup_widget_signing:
+        description: 'Register the widget App ID and mint its profile (writes to the match repo)'
+        type: boolean
+        required: false
+        default: false
 
 env:
   NODE_VERSION: '20'
@@ -500,7 +505,14 @@ jobs:
 
   distribute-ios:
     name: Send build to TestFlight
-    needs: build-web
+    # Chained behind the simulator smoke test, mirroring the Android lane, for two
+    # reasons. It stops a build that cannot even launch from reaching testers; and
+    # it keeps this workflow down to one macos-15 job at a time. Hosted macOS
+    # capacity is the scarce resource here: when this job only needed build-web it
+    # started alongside build-ios, and on 2026-12-22 (run 51015145790) the pair
+    # contended for runners until build-ios was killed at GitHub's 15-minute queue
+    # limit without ever being assigned one.
+    needs: smoke-ios
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: macos-15
     timeout-minutes: 60
@@ -572,3 +584,48 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: bundle exec fastlane ios pr_testflight
+
+  # ---------------------------------------------------------------------------
+  # Signing bootstrap — manual, opt-in, and the only job here that writes.
+  # ---------------------------------------------------------------------------
+
+  # Registers the widget extension's App ID with App Store Connect and mints its
+  # App Store provisioning profile into the match repo. Until this has run, both
+  # pr_testflight and release stop at `match` with "No matching provisioning
+  # profiles found for AppStore_com.routine.note.RoutineWidget.mobileprovision",
+  # because every other lane takes match read-only.
+  #
+  # It runs here, not on a Mac, because the runner already holds MATCH_PASSWORD
+  # and the match deploy key as secrets: bootstrapping signing then needs nobody
+  # to keep the match passphrase on a laptop. It lives in this file rather than
+  # its own workflow because workflow_dispatch only reaches files already on the
+  # default branch, and this has to be runnable from the branch that adds the
+  # widget. Gated on an input that defaults to false so a PR build can never
+  # write to the certificates repo.
+  setup-widget-signing:
+    name: Register widget signing assets
+    if: github.event_name == 'workflow_dispatch' && inputs.setup_widget_signing
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+
+      - name: Configure match SSH access
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MATCH_DEPLOY_KEY }}
+
+      - name: Register bundle ID and mint profile
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: bundle exec fastlane ios setup_widget_signing
