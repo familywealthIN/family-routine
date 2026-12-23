@@ -447,6 +447,111 @@ side — any build signed with it stops being uploadable) followed by a fresh
 seed. The account holds **1 of 20** distribution certificates today, so there is
 ample headroom, but `nuke` is the only way back from a lost passphrase.
 
+### The widget extension's profile (added 2026-10-30, fetched from Apple since 2026-12-22)
+
+The iOS app embeds `RoutineWidget` (`com.routine.note.RoutineWidget`), the
+extension that draws routine Live Activities and alarm cards. It needs its own
+App ID and App Store profile in match. Every lane takes match read-only, so the
+profile has to be minted by `setup_widget_signing`, which takes it read-write.
+
+**Status as of 2026-12-22.** The App ID is registered with App Store Connect and
+the profile `match AppStore com.routine.note.RoutineWidget` exists and is ACTIVE
+on Apple's side. It is **not** in the certificates repo, and both iOS lanes now
+work around that by fetching it from App Store Connect directly rather than from
+match — see *How the lanes handle it today* below.
+
+Before that change they stopped at:
+
+```
+No matching provisioning profiles found for 'AppStore_com.routine.note.RoutineWidget.mobileprovision'
+Provisioning profiles in your repo for type `appstore`:
+- 'AppStore_com.routine.note.mobileprovision'
+[!] No matching provisioning profiles found and cannot create a new one because you enabled `readonly`.
+```
+
+#### Why CI cannot finish it
+
+`MATCH_DEPLOY_KEY` is `routine-notes-ci-readonly`, a read-only deploy key, which
+is the right posture for a lane that only ever needs to read. Running
+`setup_widget_signing` on a runner therefore gets as far as creating the profile
+at Apple and then fails to store it:
+
+```
+Pushing changes to remote git repo...
+ERROR: The key you are authenticating with has been marked as read only.
+Couldn't commit or push changes back to git...
+```
+
+**match does not fail the lane on that.** It prints the error and exits 0, so the
+job reports success having stored nothing. The `setup-widget-signing` job in
+`mobile-build.yml` now greps for that line and fails on it, so this cannot be
+mistaken for success again — but the job still cannot succeed until it is given a
+credential that can write to the certificates repo.
+
+#### How the lanes handle it today
+
+`release` and `pr_testflight` both run match for `com.routine.note` only, then
+call the `fetch_widget_profile` private lane, which is `sigh` in readonly mode:
+
+```ruby
+get_provisioning_profile(
+  app_identifier: WIDGET_IDENTIFIER,
+  provisioning_name: WIDGET_PROFILE,
+  ignore_profiles_with_different_name: true,
+  readonly: true,
+  output_path: File.join(BUILD_DIR, 'profiles')
+)
+```
+
+It authenticates with the same App Store Connect API key `before_all` already
+sets up, downloads the ACTIVE profile and installs it, so `gym` can resolve the
+name the RoutineWidget Release config asks for. Verified against Apple on
+2026-12-22: `Found 1 matching profile(s)`, installing
+`match AppStore com.routine.note.RoutineWidget`
+(`NJ3L9A8F3R.com.routine.note.RoutineWidget`, expires 2027-09-06).
+
+`readonly: true` is deliberate — the lane must only ever fetch. Minting a
+replacement would produce a profile under a name nothing references and fail
+later, in the export, where the cause is much harder to read.
+`ignore_profiles_with_different_name: true` stops sigh falling back to any other
+profile for the identifier.
+
+**Both lanes do this, deliberately.** A PR lane that signs differently from the
+release lane can go green on a build the release lane cannot produce.
+
+The trade-off is that the widget's profile is no longer reproducible from the
+match repo: it lives only at Apple. Seeding it into match (below) and reverting
+these two lanes to `app_identifier: [APP_IDENTIFIER, WIDGET_IDENTIFIER]` is the
+cleaner end state, and the profile name is unchanged precisely so that is a
+drop-in swap.
+
+#### How to put it in match properly
+
+Not required for TestFlight any more, but it is the cleaner end state. Either
+route works; both need something only the owner has.
+
+1. **From a Mac** (what the original procedure assumed). Needs `MATCH_PASSWORD`,
+   which is in the repo secrets and in no keychain on the build Mac. The repo is
+   reachable over https and `grvpanchalus` has `push` on
+   `familywealth/certificates`, so no new key is needed:
+
+   ```bash
+   export MATCH_GIT_URL="https://github.com/familywealth/certificates.git"
+   export MATCH_PASSWORD=…  ASC_KEY_ID=…  ASC_ISSUER_ID=…  ASC_KEY_P8_B64=…
+   bundle exec fastlane ios setup_widget_signing
+   ```
+
+2. **From CI**, by giving the bootstrap job a write credential — a second deploy
+   key with write access stored as its own secret, or a PAT with `contents:write`
+   on the certificates repo via `MATCH_GIT_BASIC_AUTHORIZATION`. Note that adding
+   a deploy key needs **admin** on `familywealth/certificates`, and
+   `grvpanchalus` has only `push` there.
+
+Either way it is idempotent: it registers the App ID if missing and runs match for
+that identifier only, reusing the distribution certificate already in the repo
+(the account is at 1 of 20). The unsigned simulator build and the smoke test
+never need it.
+
 
 ## Verifying before you trust it
 

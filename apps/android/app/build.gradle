@@ -52,6 +52,13 @@ android {
             }
         }
     }
+    testOptions {
+        unitTests {
+            // Robolectric needs the merged resources and manifest to inflate
+            // notification channels and read the app's icon metadata.
+            includeAndroidResources = true
+        }
+    }
     buildTypes {
         release {
             signingConfig signingConfigs.release
@@ -78,6 +85,8 @@ dependencies {
     // RoutineMessagingService extends the push plugin's Firebase service.
     implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:$robolectricVersion"
+    testImplementation "androidx.test:core:$androidxTestCoreVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
