@@ -542,9 +542,10 @@ jobs:
     # testflight_only, build-ios and smoke-ios stand down and this is the only
     # macos-15 job in the run, so it needs one runner rather than three. It still
     # archives from scratch, so code that does not compile fails here anyway.
-    needs: [build-ios, smoke-ios]
+    needs: [build-web, build-ios, smoke-ios]
     if: >-
       always()
+      && needs.build-web.result == 'success'
       && (
            (
              github.event_name == 'pull_request'
