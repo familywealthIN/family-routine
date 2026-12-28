@@ -431,6 +431,10 @@
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+  /* iOS answers two quick taps by selecting the label, and a selected label
+     swallows every tap after that. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .rn-wz__btn--ghost {

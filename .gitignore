@@ -59,6 +59,11 @@ keystore.properties
 fastlane/report.xml
 fastlane/Preview.html
 
+# Local fastlane/CocoaPods gems. CI installs its own via ruby/setup-ruby with
+# bundler-cache, so these only ever exist on a developer's Mac.
+/.bundle/
+/vendor/
+
 # Playwright
 apps/web-app/test-results/
 apps/web-app/playwright-report/

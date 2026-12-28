@@ -340,6 +340,8 @@ import { MeasurementMixin } from '@/utils/measurementMixins';
 import { resolveShell } from '@routine-notes/ui/constants/navigation';
 import { GC_USER_NAME, GC_USER_EMAIL } from '../constants/settings';
 import { getSessionItem } from '../token';
+import { clearToast } from '../plugins/notifications';
+import { oweHomeTour } from '../utils/homeTour';
 
 /*
  * The flow, in order. `name` is dropped for an account that already has a real
@@ -842,6 +844,8 @@ export default {
 
     async completeOnboarding() {
       this.creating = true;
+      // A retry that works must not land on Home under the last failure's message.
+      clearToast();
 
       // Track onboarding completion attempt
       this.trackBusinessEvent('onboarding_completion_attempted', {
@@ -856,7 +860,7 @@ export default {
 
       try {
         // Create routine items with AI enhancement
-        const createdItems = await this.createRoutineItems();
+        const createdItems = await this.saveRoutine();
 
         // Mark user as no longer new. Pass the captured name when the
         // user entered one in the pre-wizard screen — the server will
@@ -913,14 +917,10 @@ export default {
           items_created: createdItems.length,
         });
 
-        // Redirect to home page
+        // Redirect to home page, where the tour picks up. No success toast: the
+        // tour opens on "Your routine is ready", and would cover it.
+        oweHomeTour(getSessionItem(GC_USER_EMAIL));
         this.$router.push('/home');
-
-        // Show success message
-        this.$store.dispatch('showSnackbar', {
-          message: `Your routine has been created successfully with ${createdItems.length} activities!`,
-          color: 'success',
-        });
       } catch (error) {
         console.error('Error creating routine:', error);
 
@@ -931,12 +931,53 @@ export default {
           has_evening_activities: this.selectedEveningActivities.length > 0,
         });
 
-        this.$store.dispatch('showSnackbar', {
-          message: 'Error creating routine. Please try again.',
-          color: 'error',
+        this.$notify({
+          title: "Couldn't finish setting up",
+          text: 'Check your connection and try again. Your choices are still here.',
+          group: 'notify',
+          type: 'error',
+          duration: 5000,
         });
       } finally {
         this.creating = false;
+      }
+    },
+
+    /**
+     * Save the wizard's day, or find that it is already saved.
+     *
+     * An earlier press can have saved it and still looked like a failure: the
+     * reply got lost, or the step after it (completeOnboarding) failed. The
+     * wizard hands out exactly the 100 points a day may hold, so sending the
+     * day again is refused every time, and trying again could never work.
+     */
+    async saveRoutine() {
+      try {
+        return await this.createRoutineItems();
+      } catch (error) {
+        const saved = await this.savedRoutineItems();
+        if (saved.length) return saved;
+        throw error;
+      }
+    },
+
+    /** What the server holds for this account; [] when it cannot be asked. */
+    async savedRoutineItems() {
+      try {
+        const { data } = await this.$apollo.query({
+          query: gql`
+            query savedRoutineItems {
+              routineItems {
+                id
+              }
+            }
+          `,
+          fetchPolicy: 'no-cache',
+        });
+        return (data && data.routineItems) || [];
+      } catch (error) {
+        console.warn('Could not check for a saved routine:', error);
+        return [];
       }
     },
 

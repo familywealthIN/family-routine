@@ -1,4 +1,6 @@
 /* eslint-env jest */
+const fs = require('fs');
+const path = require('path');
 const Vue = require('vue');
 
 const RoutineDeck = require('./RoutineDeck.vue').default;
@@ -66,6 +68,19 @@ describe('OrganismRoutineDeck', () => {
       expect(card.classList.contains('rn-deck__card--moving')).toBe(true);
       expect(vm.cardStyle.transition).toContain('box-shadow');
     });
+  });
+
+  // Flat at rest is deliberate; so is a shadow you can see on a light page. An
+  // earlier one had negative spreads and all but vanished behind the card.
+  it('gives the moving card a shadow that shows past its edges', () => {
+    const source = fs.readFileSync(path.join(__dirname, 'RoutineDeck.vue'), 'utf8');
+    const moving = source.match(/\.rn-deck__card--moving \{([^}]*)\}/)[1];
+    const shadow = moving.match(/box-shadow: ([^;]+);/)[1];
+    expect(shadow).toMatch(/40px rgba\(0, 0, 0, \.3\)/);
+    expect(shadow).not.toMatch(/px -\d+px/);
+    // The page body used to clip the raised corner off once it was dragged far.
+    const page = fs.readFileSync(path.join(__dirname, '../../styles/app/pages/RoutineFocus.css'), 'utf8');
+    expect(page.match(/\.rn-home__phone-body \{([^}]*)\}/)[1]).not.toMatch(/overflow: hidden;/);
   });
 
   it('moves the card with a horizontal drag', () => {

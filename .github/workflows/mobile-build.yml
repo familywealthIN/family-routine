@@ -26,6 +26,21 @@ on:
         type: boolean
         required: false
         default: true
+      setup_widget_signing:
+        description: 'Register the widget App ID and mint its profile (writes to the match repo)'
+        type: boolean
+        required: false
+        default: false
+      testflight_only:
+        description: 'Archive and upload to TestFlight only, skipping the build and smoke jobs'
+        type: boolean
+        required: false
+        default: false
+      signing_check:
+        description: 'Resolve both signing profiles and stop (~2 min, nothing else runs)'
+        type: boolean
+        required: false
+        default: false
 
 env:
   NODE_VERSION: '20'
@@ -40,6 +55,9 @@ env:
 jobs:
   build-web:
     name: Build web bundle
+    # A signing check needs no web bundle, and this job is the root of both build
+    # graphs, so standing it down leaves the signing job alone in the run.
+    if: '!(github.event_name == ''workflow_dispatch'' && inputs.signing_check)'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -277,6 +295,9 @@ jobs:
   build-ios:
     name: Build iOS (unsigned)
     needs: build-web
+    # Stands down for a TestFlight-only dispatch so the upload is the single
+    # macos-15 job in the run and does not have to win a runner twice over.
+    if: '!(github.event_name == ''workflow_dispatch'' && (inputs.testflight_only || inputs.signing_check))'
     # macos-15, not macos-14: that image tops out at Xcode 16.2 and has no 26.x,
     # so it cannot build with the toolchain the release lane requires.
     runs-on: macos-15
@@ -377,7 +398,7 @@ jobs:
   smoke-ios:
     name: Smoke test iOS (boot simulator + launch app)
     needs: build-ios
-    if: github.event_name != 'workflow_dispatch' || inputs.smoke_test
+    if: (github.event_name != 'workflow_dispatch' || inputs.smoke_test) && !inputs.testflight_only
     # Must match build-ios: a simulator can only run a build made for its own
     # runtime, and macos-14 has no iOS 26 runtime.
     runs-on: macos-15
@@ -500,8 +521,40 @@ jobs:
 
   distribute-ios:
     name: Send build to TestFlight
-    needs: build-web
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Chained behind the simulator smoke test, mirroring the Android lane, so a
+    # build that cannot even launch never reaches testers, and so this workflow
+    # asks for one macos-15 runner at a time instead of two. Hosted macOS capacity
+    # is the scarce resource here: when this job only needed build-web it started
+    # alongside build-ios, and in run 51015145790 the pair contended until
+    # build-ios was killed without ever being assigned a runner.
+    #
+    # But `needs:` alone made TestFlight hostage to the smoke job winning a runner
+    # too. In run 51078029554 smoke-ios was itself starved and cancelled, and this
+    # job was skipped without the signing fix it existed to prove. So the gate is
+    # on the smoke job's *result*: a genuine `failure` still blocks the upload,
+    # while a `cancelled` one (never assigned a runner, zero steps) does not.
+    # build-ios must still have succeeded outright — that is what produces the
+    # code being shipped.
+    #
+    # The workflow_dispatch arm is the manual escape hatch for exactly the
+    # situation above: on a day when macOS runners are scarce, a PR run has to win
+    # two or three in a row and may never get past the first. Dispatched with
+    # testflight_only, build-ios and smoke-ios stand down and this is the only
+    # macos-15 job in the run, so it needs one runner rather than three. It still
+    # archives from scratch, so code that does not compile fails here anyway.
+    needs: [build-web, build-ios, smoke-ios]
+    if: >-
+      always()
+      && needs.build-web.result == 'success'
+      && (
+           (
+             github.event_name == 'pull_request'
+             && github.event.pull_request.head.repo.full_name == github.repository
+             && needs.build-ios.result == 'success'
+             && needs.smoke-ios.result != 'failure'
+           )
+           || (github.event_name == 'workflow_dispatch' && inputs.testflight_only)
+         )
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -569,6 +622,99 @@ jobs:
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.run_number }}
+          PR_TITLE: ${{ github.event.pull_request.title || format('manual dispatch from {0}', github.ref_name) }}
         run: bundle exec fastlane ios pr_testflight
+
+  # ---------------------------------------------------------------------------
+  # Signing bootstrap — manual, opt-in, and the only job here that writes.
+  # ---------------------------------------------------------------------------
+
+  # The cheap signing probe. Resolves both provisioning profiles with the real
+  # credentials and stops — no CocoaPods, no Node, no web bundle, no archive, no
+  # upload. Around two minutes of a macos-15 runner instead of twenty-five.
+  #
+  # Worth having because signing is what has actually been failing, and because
+  # hosted macOS runners have been scarce: when a runner is this hard to come by,
+  # spending one on a full archive to learn something a two-minute job settles is
+  # a bad trade. Run this first; only start the real lane once it is green.
+  signing-check:
+    name: Verify iOS signing profiles
+    if: github.event_name == 'workflow_dispatch' && inputs.signing_check
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+
+      - name: Configure match SSH access
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MATCH_DEPLOY_KEY }}
+
+      - name: Resolve signing profiles
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: bundle exec fastlane ios verify_signing
+
+  # Registers the widget extension's App ID with App Store Connect and mints its
+  # App Store provisioning profile into the match repo. Until this has run, both
+  # pr_testflight and release stop at `match` with "No matching provisioning
+  # profiles found for AppStore_com.routine.note.RoutineWidget.mobileprovision",
+  # because every other lane takes match read-only.
+  #
+  # It runs here, not on a Mac, because the runner already holds MATCH_PASSWORD
+  # and the match deploy key as secrets: bootstrapping signing then needs nobody
+  # to keep the match passphrase on a laptop. It lives in this file rather than
+  # its own workflow because workflow_dispatch only reaches files already on the
+  # default branch, and this has to be runnable from the branch that adds the
+  # widget. Gated on an input that defaults to false so a PR build can never
+  # write to the certificates repo.
+  setup-widget-signing:
+    name: Register widget signing assets
+    if: github.event_name == 'workflow_dispatch' && inputs.setup_widget_signing
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+
+      - name: Configure match SSH access
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MATCH_DEPLOY_KEY }}
+
+      # match does NOT fail the lane when it cannot push: it prints "Couldn't
+      # commit or push changes back to git" in red, then exits 0 and reports
+      # success. On 2026-12-22 (job 157676847831) that made this job go green
+      # having created the profile on Apple's side and stored it nowhere, which
+      # is worse than failing — the next pr_testflight still died at match. So
+      # the output is checked for that line and the job fails loudly on it.
+      - name: Register bundle ID and mint profile
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: |
+          set -o pipefail
+          bundle exec fastlane ios setup_widget_signing 2>&1 | tee "$RUNNER_TEMP/match.log"
+          if grep -q "Couldn't commit or push changes back to git" "$RUNNER_TEMP/match.log"; then
+            echo "::error::match could not write to the certificates repo, so the profile was not stored. MATCH_DEPLOY_KEY is the read-only key 'routine-notes-ci-readonly'; this job needs a write-capable credential. See docs/store-deployment.md."
+            exit 1
+          fi

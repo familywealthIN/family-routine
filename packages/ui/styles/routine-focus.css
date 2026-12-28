@@ -132,3 +132,10 @@
   from { transform: translateX(-100%); }
   to { transform: none; }
 }
+
+/* The guided tour's finger, showing the card's swipe both ways. */
+@keyframes rn-tour-swipe {
+  0%, 100% { transform: translateX(0); }
+  25%, 35% { transform: translateX(-84px); }
+  70%, 80% { transform: translateX(84px); }
+}

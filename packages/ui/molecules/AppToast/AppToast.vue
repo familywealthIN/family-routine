@@ -82,11 +82,12 @@ export default {
   z-index: 75;
 }
 
-/* Phone: a full-width pill clear of the 64px tab bar. */
+/* Phone: a full-width pill clear of the 64px tab bar, which itself sits above
+   the system's home bar. */
 .rn-toast--phone {
   left: 16px;
   right: 16px;
-  bottom: 80px;
+  bottom: calc(80px + max(var(--system-bottom-inset, 0px), env(safe-area-inset-bottom, 0px)));
 }
 
 .rn-toast--tablet,

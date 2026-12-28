@@ -144,10 +144,19 @@ export const GETTING_STARTED = [
   },
 ];
 
+/** Under the steps, unnumbered: a look around, not one more thing to do. */
+export const HOME_TOUR_LINK = {
+  key: 'tour',
+  title: 'Take the Home tour',
+  text: 'A quick look at how your day works.',
+  route: '/home?tour=1',
+};
+
 export default {
   ABOUT_BELIEF,
   ABOUT_FEATURES,
   GETTING_STARTED,
+  HOME_TOUR_LINK,
   aboutFeatures,
   spellOut,
   winsRollUpText,

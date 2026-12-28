@@ -24,7 +24,8 @@ const mount = () => {
 describe('MoleculeGettingStartedCard', () => {
   it('numbers three steps', () => {
     const { el } = mount();
-    const numbers = Array.from(el.querySelectorAll('.rn-astart__n')).map((n) => n.textContent.trim());
+    const numbers = Array.from(el.querySelectorAll('.rn-astart__n:not(.rn-astart__n--icon)'))
+      .map((n) => n.textContent.trim());
     expect(numbers).toEqual(['1', '2', '3']);
   });
 
@@ -42,6 +43,15 @@ describe('MoleculeGettingStartedCard', () => {
     const { el, routed } = mount();
     el.querySelector('[data-testid="getting-started-home"]').click();
     expect(routed).toEqual(['/home']);
+  });
+
+  it('offers the Home tour under the steps, without a number', () => {
+    const { el, routed } = mount();
+    const tour = el.querySelector('[data-testid="getting-started-tour"]');
+    expect(tour.getAttribute('href')).toBe('/home?tour=1');
+    expect(tour.querySelector('.rn-astart__n--icon')).not.toBeNull();
+    tour.click();
+    expect(routed).toEqual(['/home?tour=1']);
   });
 
   it('drops the divider under the last step', () => {

@@ -1,0 +1,241 @@
+name: Notification Tests
+
+# Every layer a routine cue passes through, on one trigger: the cron that
+# decides what each device gets, the server that records what each device can
+# draw, the web app that routes the tap, and the two native apps that draw the
+# thing the user actually sees.
+#
+# Deliberately separate from mobile-build.yml: that workflow builds signed
+# artifacts and needs secrets, a web bundle and ~20 minutes. These are unit
+# tests. The Android job runs `testDebugUnitTest` with no web assets and no
+# keystore, and the iOS job builds a host-less logic-test bundle straight from
+# the .xcodeproj, so neither needs CocoaPods, a signing identity, or the app.
+#
+# docs/notification-testing.md covers what each layer asserts and how to run
+# the same three commands locally.
+
+on:
+  push:
+    branches: [master, develop, app-release-work]
+    paths:
+      - 'apps/cron/src/cue/**'
+      - 'apps/cron/src/lifecycle/**'
+      - 'apps/cron/src/utils/push.js'
+      - 'apps/cron/tests/**'
+      - 'apps/server/src/utils/deviceAlarms.js'
+      - 'apps/server/src/resolvers/userItem.js'
+      - 'apps/server/src/passport.js'
+      - 'apps/server/tests/**'
+      - 'apps/web-app/src/services/**'
+      - 'apps/web-app/src/plugins/notifications**'
+      - 'apps/web-app/src/views/**'
+      - 'apps/android/app/src/**'
+      - 'apps/android/app/build.gradle'
+      - 'apps/android/variables.gradle'
+      - 'apps/ios/App/App/**'
+      - 'apps/ios/App/Shared/**'
+      - 'apps/ios/App/RoutineWidget/**'
+      - 'apps/ios/App/RoutineCuesTests/**'
+      - 'apps/ios/App/App.xcodeproj/**'
+      - '.github/workflows/notification-tests.yml'
+  pull_request:
+    branches: [master, develop]
+    paths:
+      - 'apps/cron/**'
+      - 'apps/server/**'
+      - 'apps/web-app/src/services/**'
+      - 'apps/android/app/src/**'
+      - 'apps/ios/App/**'
+      - '.github/workflows/notification-tests.yml'
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: '20'
+  JAVA_VERSION: '21'
+  # Pinned to the same Xcode as mobile-build.yml and release-mobile.yml: a test
+  # lane on a different toolchain can go green on code the release lane cannot
+  # build. AlarmKit only exists from the iOS 26 SDK; below it the alarm code
+  # compiles out (`#if canImport(AlarmKit)`), which is exactly the case this
+  # pin stops drifting unnoticed.
+  XCODE_VERSION: '26.2'
+
+concurrency:
+  group: notification-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  javascript:
+    name: Cron, server and web app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      # Which device gets which of the three surfaces, per persona, and the
+      # cue copy and timing behind it.
+      - name: Cron — what each device is sent
+        working-directory: apps/cron
+        run: npx jest tests/notificationPersonas.test.js tests/push.test.js tests/cueEngine.test.js tests/aiCue.test.js tests/routineActions.test.js tests/lifecyclePlanner.test.js --ci
+
+      # What the server records about a device, and the alarms it plans for a
+      # phone that rings them itself.
+      - name: Server — device registration and alarm plans
+        working-directory: apps/server
+        run: npx jest tests/pushTokenRelease.spec.js tests/notificationPrefs.spec.js tests/routineItemNotifyMode.spec.js src/utils/deviceAlarms.test.js --ci
+
+      # Where a tap goes, and what the app registers on sign-in.
+      - name: Web app — tap routing and registration
+        working-directory: apps/web-app
+        run: npx jest src/services/__tests__/notificationRoutes.test.js src/services/__tests__/routineCues.test.js src/services/__tests__/pushSession.test.js src/plugins/__tests__/notifications.test.js src/views/__tests__/notificationsPrefs.test.js --ci
+
+  android:
+    name: Android (JVM unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: yarn
+
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-notif-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/**/gradle-wrapper.properties') }}
+          restore-keys: gradle-notif-${{ runner.os }}-
+
+      # The Capacitor plugin modules live in node_modules; settings.gradle
+      # includes them by path.
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Write apps/android/local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > apps/android/local.properties
+
+      # `capacitor-cordova-android-plugins/` is generated and gitignored, and
+      # capacitor.build.gradle applies its cordova.variables.gradle, so a fresh
+      # checkout cannot configure the project without this. `update`, not
+      # `sync`: it rebuilds the native plugin config and, unlike `sync`, copies
+      # no web assets, so this job still needs no web bundle.
+      # `capacitor-cordova-android-plugins/` is generated and gitignored, yet
+      # app/build.gradle depends on that module and capacitor.build.gradle
+      # applies its cordova.variables.gradle, so Gradle cannot configure the
+      # project without regenerating it.
+      #
+      # `cap update` also copies web assets, and it creates neither the assets
+      # directory nor the web build it copies from — both are gitignored, so
+      # both are absent here. The directory is made, and `dist` gets a
+      # placeholder rather than a real web build: these are JVM unit tests, so
+      # nothing ever loads a web asset, and building the bundle would cost a
+      # minute and the runtime config that goes with it.
+      - name: Capacitor update (android)
+        run: |
+          set -e
+          mkdir -p apps/android/app/src/main/assets apps/web-app/dist
+          [ -f apps/web-app/dist/index.html ] \
+            || printf '<!doctype html><title>placeholder</title>\n' > apps/web-app/dist/index.html
+          (cd apps/web-app && npx cap update android)
+
+      # Only this app's own tests: the Capacitor template's ExampleUnitTest
+      # asserts 2 + 2 and is not ours to keep green.
+      - name: RoutineNotification and the cue it draws
+        working-directory: apps/android
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.routine.note.*' --no-daemon --stacktrace
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-notification-test-report
+          path: |
+            apps/android/app/build/reports/tests/testDebugUnitTest
+            apps/android/app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ios:
+    name: iOS (simulator unit tests)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          set -e
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      # The device name a runner image ships changes with Xcode; pick whatever
+      # iPhone is actually installed rather than pinning one that may be gone.
+      - name: Pick an iPhone simulator
+        run: |
+          set -e
+          UDID=$(xcrun simctl list devices available --json \
+            | python3 -c "import json,sys; ds=json.load(sys.stdin)['devices']; print(next(d['udid'] for rt in sorted(ds, reverse=True) for d in ds[rt] if d['name'].startswith('iPhone')))")
+          echo "Using simulator $UDID"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+
+      # A host-less logic-test bundle: no Pods, no web bundle, no signing.
+      # RoutineActivity.swift is compiled into the test target as well as the
+      # app and the widget, so there is one implementation of these rules.
+      - name: Routine cue buttons, links, tokens and the button inbox
+        working-directory: apps/ios/App
+        run: |
+          set -e
+          xcodebuild test \
+            -project App.xcodeproj \
+            -scheme RoutineCuesTests \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -resultBundlePath "$RUNNER_TEMP/RoutineCuesTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      # The widget draws the Live Activity and, on iOS 26, the alarm UI. It
+      # depends on no pods, so it compiles here without CocoaPods — against
+      # whichever SDK XCODE_VERSION pins. That matters: AlarmKit only exists
+      # from the iOS 26 SDK, and this target had no weak link for it at all,
+      # which a build on an older SDK could never have shown.
+      - name: Compile the widget extension
+        working-directory: apps/ios/App
+        run: |
+          set -e
+          xcodebuild build \
+            -project App.xcodeproj \
+            -target RoutineWidget \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/widget"
+
+      - name: Upload result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-notification-test-results
+          path: ${{ runner.temp }}/RoutineCuesTests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

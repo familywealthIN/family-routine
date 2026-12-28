@@ -41,6 +41,17 @@ final class RoutineNotification {
 
     private RoutineNotification() {}
 
+    /**
+     * Whether this build draws the message itself instead of letting Firebase
+     * show it. Only a data-only routine cue (display=app, from
+     * apps/cron/src/utils/push.js buildAppDrawnMessage) qualifies: a message
+     * carrying a notification payload is already shown by Firebase, and
+     * drawing it again would double it.
+     */
+    static boolean shouldDrawInApp(boolean hasNotificationPayload, Map<String, String> data) {
+        return !hasNotificationPayload && data != null && "app".equals(data.get("display"));
+    }
+
     /** [id, title] per button, by category. */
     static String[][] buttonsFor(String category) {
         if ("ROUTINE_ACTIONS".equals(category)) {

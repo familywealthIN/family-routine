@@ -98,7 +98,8 @@
   display: flex;
   flex-direction: column;
   padding: 8px 16px calc(64px + var(--rn-safe-bottom));
-  overflow: hidden;
+  /* No overflow clip: a swiped card tilts and casts its shadow above this box
+     (RoutineDeck). The card flying off sideways is contained by .rn-home. */
 }
 
 /* Typing: the tab bar is hidden, so the composer drops onto the keyboard. */
