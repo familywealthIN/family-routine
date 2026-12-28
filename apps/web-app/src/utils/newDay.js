@@ -26,6 +26,7 @@
 
 import { PERSIST_KEY, CACHE_VERSION_KEY } from './cacheHygiene';
 import { HOME_SNAPSHOT_KEY } from './homeSnapshot';
+import { HOME_TOUR_KEY } from './homeTour';
 
 /** Keys that must survive a day rollover — credentials and preferences. */
 export const PRESERVED_LOCAL_STORAGE_KEYS = [
@@ -44,6 +45,8 @@ export const PRESERVED_LOCAL_STORAGE_KEYS = [
   // entry is never drawn as today's — and its routine template is exactly what
   // the new day is drawn from while the cache refills.
   HOME_SNAPSHOT_KEY,
+  // A new user who sets up at night still gets the Home tour in the morning.
+  HOME_TOUR_KEY,
 ];
 
 /** Remembers which day the client last prepared for. */

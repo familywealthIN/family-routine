@@ -30,16 +30,31 @@
       </span>
       <i class="rn-mi rn-astart__chevron">chevron_right</i>
     </a>
+
+    <a
+      class="rn-astart__step rn-astart__step--last rn-astart__step--tour"
+      :href="tour.route"
+      :data-testid="`getting-started-${tour.key}`"
+      @click="go($event, tour)"
+    >
+      <span class="rn-astart__n rn-astart__n--icon"><i class="rn-mi">explore</i></span>
+      <span class="rn-astart__text">
+        <span class="rn-astart__title">{{ tour.title }}</span>
+        <span class="rn-astart__sub">{{ tour.text }}</span>
+      </span>
+      <i class="rn-mi rn-astart__chevron">chevron_right</i>
+    </a>
   </section>
 </template>
 
 <script>
-import { GETTING_STARTED } from '../../constants/about';
+import { GETTING_STARTED, HOME_TOUR_LINK } from '../../constants/about';
 
 export default {
   name: 'MoleculeGettingStartedCard',
   props: {
     steps: { type: Array, default: () => GETTING_STARTED },
+    tour: { type: Object, default: () => HOME_TOUR_LINK },
   },
   methods: {
     go(event, step) {
@@ -79,6 +94,10 @@ export default {
   border-bottom: 0;
 }
 
+.rn-astart__step--tour {
+  border-top: 1px solid rgba(0, 0, 0, .06);
+}
+
 .rn-astart__n {
   width: 28px;
   height: 28px;
@@ -91,6 +110,10 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.rn-astart__n--icon .rn-mi {
+  font-size: 18px;
 }
 
 .rn-astart__text {

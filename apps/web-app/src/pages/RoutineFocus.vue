@@ -386,6 +386,9 @@
       :show-purchase="showPaywallPurchase"
     />
 
+    <!-- A new user's first look around (utils/homeTour.js), or a replay from About. -->
+    <guided-tour :open="tourOpen" :steps="tourSteps" @close="onTourClose" />
+
     <!-- Tick flight: a ghost ring (and title) arcing to the header centre. -->
     <template v-if="fly">
       <div
@@ -410,6 +413,7 @@ import RoutineDeck from '@routine-notes/ui/organisms/RoutineDeck/RoutineDeck.vue
 import RoutineComposer from '@routine-notes/ui/organisms/RoutineComposer/RoutineComposer.vue';
 import RoutineTopBar from '@routine-notes/ui/organisms/RoutineTopBar/RoutineTopBar.vue';
 import UserDrawer from '@routine-notes/ui/organisms/UserDrawer/UserDrawer.vue';
+import GuidedTour from '@routine-notes/ui/organisms/GuidedTour/GuidedTour.vue';
 import { PaywallDrawer } from '@routine-notes/ui/organisms';
 import { buildTagUniverse } from '@routine-notes/ui/utils/tags';
 import RoutineRail from '@routine-notes/ui/molecules/RoutineRail/RoutineRail.vue';
@@ -417,6 +421,7 @@ import FocusPointsChip from '@routine-notes/ui/molecules/FocusPointsChip/FocusPo
 import PullToRefresh from '@routine-notes/ui/molecules/PullToRefresh/PullToRefresh.vue';
 import { FOCUS_NAV, agentStageOf, AGENT_LIVE_STAGES } from '@routine-notes/ui/constants/routineFocus';
 import { MORE_NAV } from '@routine-notes/ui/constants/navigation';
+import { homeTourSteps } from '@routine-notes/ui/constants/homeTour';
 import { ranToday } from '@routine-notes/ui/constants/agents';
 
 import WeekdaySelectorContainer from '../containers/WeekdaySelectorContainer.vue';
@@ -452,6 +457,7 @@ import { pendingMutations } from '../utils/pendingMutations';
 import { guardFields, releaseEntity } from '../utils/cacheGuard';
 import { startAgentWhenReady } from '../utils/agentStart';
 import { runNewDayReset } from '../utils/newDay';
+import { isHomeTourOwed, settleHomeTour } from '../utils/homeTour';
 import {
   homeDay, homeTemplate, homeXp, saveHomeDay, saveHomeXp,
 } from '../utils/homeSnapshot';
@@ -493,6 +499,8 @@ const PULL_MIN_SPIN_MS = 600;
 // How long a push deep link waits for pass/wait maintenance to settle its
 // routine before saying so, rather than acting on flags still being written.
 const ROUTE_SETTLE_MS = 15000;
+// A beat to see Home before the tour dims it.
+const TOUR_DELAY_MS = 700;
 // Day-goal quick-picks on the goal-item page: today, tomorrow, and the start of
 // next week (the design's "Mon").
 const DATE_PICKS = [
@@ -509,6 +517,7 @@ export default {
     RoutineComposer,
     RoutineTopBar,
     UserDrawer,
+    GuidedTour,
     RoutineRail,
     FocusPointsChip,
     PullToRefresh,
@@ -680,6 +689,9 @@ export default {
       routeSettleKey: '',
       routeSettleExpired: '',
       routeSettleTimer: null,
+      // The Home tour is due (see `tourOpen` for when it may actually show).
+      tourDue: false,
+      tourTimer: null,
       mountTime: Date.now(),
     };
   },
@@ -1325,6 +1337,23 @@ export default {
       return { height: px, maxHeight: px };
     },
 
+    // --- tour -------------------------------------------------------------
+    tourSteps() {
+      return homeTourSteps(this.shell);
+    },
+    /**
+     * Only over a settled Home: the server's day (a placeholder can still
+     * change under the spotlight) with nothing else open or about to open. A
+     * push that opens a sheet therefore wins, and the tour waits its turn.
+     */
+    tourOpen() {
+      return this.tourDue
+        && !!this.liveRoutine && !!this.focusRow && !this.showGoalsSkeleton
+        && !this.$route.params.action
+        && !this.drawerOpen && !this.actionSheetOpen && !this.inboxOpen
+        && !this.skipSheetOpen && !this.paywallDrawerOpen && !this.openGoalItemId;
+    },
+
     // --- nav --------------------------------------------------------------
     navItems() {
       return FOCUS_NAV.map((item) => ({
@@ -1420,6 +1449,9 @@ export default {
     '$route.params.action': function watchRouteAction() {
       this.maybeDispatchRouteAction();
     },
+    tourOpen(isOpen) {
+      if (isOpen) this.trackUserInteraction('home_tour_started', 'view', { shell: this.shell });
+    },
   },
   mounted() {
     this.trackPageView('routine-focus');
@@ -1431,6 +1463,7 @@ export default {
     } catch (e) {
       this.rewardSeen = {};
     }
+    this.scheduleTour();
     this.$agent.fetchAll();
     // Once the day, its goal items and the agents are all in, close any run
     // left listening with its counter full (see fireDueEndEvents).
@@ -1485,9 +1518,32 @@ export default {
     if (this.nowTimerId) clearInterval(this.nowTimerId);
     if (this.flyTimer) clearTimeout(this.flyTimer);
     if (this.routeSettleTimer) clearTimeout(this.routeSettleTimer);
+    clearTimeout(this.tourTimer);
   },
   methods: {
     drawerTiming,
+    // =====================================================================
+    // Home tour
+    // =====================================================================
+    /** Owed to a new user by the setup wizard, or asked for from About. */
+    scheduleTour() {
+      const asked = !!this.$route.query.tour;
+      // Off the URL at once, so a reload or Back does not replay it.
+      if (asked) this.$router.replace('/home').catch(() => {});
+      if (!asked && !isHomeTourOwed(this.userEmail)) return;
+      this.tourTimer = setTimeout(() => {
+        this.tourDue = true;
+      }, TOUR_DELAY_MS);
+    },
+    onTourClose({ completed, step }) {
+      this.tourDue = false;
+      settleHomeTour();
+      this.trackUserInteraction(
+        completed ? 'home_tour_completed' : 'home_tour_skipped',
+        'button_click',
+        { step, shell: this.shell },
+      );
+    },
     // =====================================================================
     // Navigation / shell
     // =====================================================================

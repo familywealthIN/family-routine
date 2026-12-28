@@ -127,6 +127,29 @@
 * `to_page` (string): Destination page ('home')
 * `items_created` (number): Number of routine items created
 
+#### `home_tour_started`
+
+**Type**: User Interaction  
+**Triggered**: The guided tour opens on Home, after the wizard or from About  
+**Parameters**:
+* `shell` (string): Layout it ran on ('phone', 'tablet' or 'desktop')
+
+#### `home_tour_completed`
+
+**Type**: User Interaction  
+**Triggered**: User reaches the end of the Home tour  
+**Parameters**:
+* `step` (string): Key of the last step shown
+* `shell` (string): Layout it ran on
+
+#### `home_tour_skipped`
+
+**Type**: User Interaction  
+**Triggered**: User leaves the Home tour early (Skip or Escape)  
+**Parameters**:
+* `step` (string): Key of the step they left on
+* `shell` (string): Layout it ran on
+
 ### Routine Settings Events
 
 #### `settings_page_accessed`

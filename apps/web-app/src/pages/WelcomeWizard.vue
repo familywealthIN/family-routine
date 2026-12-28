@@ -340,6 +340,7 @@ import { MeasurementMixin } from '@/utils/measurementMixins';
 import { resolveShell } from '@routine-notes/ui/constants/navigation';
 import { GC_USER_NAME, GC_USER_EMAIL } from '../constants/settings';
 import { getSessionItem } from '../token';
+import { oweHomeTour } from '../utils/homeTour';
 
 /*
  * The flow, in order. `name` is dropped for an account that already has a real
@@ -913,7 +914,8 @@ export default {
           items_created: createdItems.length,
         });
 
-        // Redirect to home page
+        // Redirect to home page, where the tour picks up
+        oweHomeTour(getSessionItem(GC_USER_EMAIL));
         this.$router.push('/home');
 
         // Show success message
