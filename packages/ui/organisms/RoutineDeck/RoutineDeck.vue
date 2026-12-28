@@ -64,7 +64,6 @@ const SNAP_MS = 220;
 export default {
   name: 'OrganismRoutineDeck',
   props: {
-    /** The next two routines after the focused one: { id, name, time, points, stimulus, stateIcon, stateColor } */
     /** Whether a swipe right / left has a routine to go to. */
     hasPrev: { type: Boolean, default: false },
     hasNext: { type: Boolean, default: false },
@@ -80,7 +79,7 @@ export default {
     };
   },
   computed: {
-    /** The card is lifted off the stack (deeper shadow) while it is in motion. */
+    /** The card is lifted off the page (its only shadow) while it is in motion. */
     moving() {
       return this.phase === 'drag' || this.phase === 'out' || this.phase === 'snap'
         || this.phase === 'in-start' || this.phase === 'in';
@@ -275,10 +274,9 @@ export default {
   cursor: grabbing;
 }
 
-/* The moving part. It carries a shadow of its own (the focus card's shadow sits
-   inside it and is clipped by nothing): soft at rest, deeper while dragged, so
-   the card in hand visibly lifts. The phone body's 16px side padding leaves the
-   blur room before its overflow clip. */
+/* The moving part: flat at rest, lifted off the page while it is swiped. The
+   host must not clip it. The tilt raises a corner ~19px above the stage and the
+   shadow spreads further still, so Home leaves its phone body unclipped. */
 .rn-deck__card {
   position: relative;
   z-index: 3;
@@ -292,9 +290,11 @@ export default {
 }
 
 .rn-deck__card--moving {
-  /* Only while the card is in hand: a drag still has to look lifted, but it
-     is now a step up from flat rather than from an already-floating card. */
-  box-shadow: 0 4px 10px -2px rgba(0, 0, 0, .12), 0 10px 20px -8px rgba(0, 0, 0, .18);
+  /* The card in hand, like a Tinder card: a tight edge plus a wide drop with no
+     negative spread, so the lift shows down the trailing side too, not only
+     underneath. One fixed value that fades in. Growing it with the drag would
+     repaint a 40px blur on every move, where the transform alone is free. */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14), 0 16px 40px rgba(0, 0, 0, .3);
 }
 
 </style>
