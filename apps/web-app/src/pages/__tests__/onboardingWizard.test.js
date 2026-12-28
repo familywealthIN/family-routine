@@ -22,6 +22,7 @@ jest.mock('../../token', () => ({
 }));
 
 const WelcomeWizard = require('../WelcomeWizard.vue').default;
+const { toastState } = require('../../plugins/notifications');
 
 const { computed, methods } = WelcomeWizard;
 
@@ -284,5 +285,96 @@ describe('WelcomeWizard — the activity steps share one body', () => {
       .toBe(true);
     expect(methods.isSelected.call({ ...state, selectedFor: methods.selectedFor }, 'morning', 'dinner'))
       .toBe(false);
+  });
+});
+
+/**
+ * Finishing. The messages used to go to a Vuex store this app does not have, so
+ * a setup that worked was recorded as a failure and one that failed said nothing.
+ */
+describe('WelcomeWizard — finishing the setup', () => {
+  const ITEMS = [{ id: 'a' }, { id: 'b' }];
+  const finishing = ({ create, finish, saved } = {}) => {
+    const vm = wizard({
+      currentStep: 6,
+      schedule: {},
+      selectedMorningActivities: [],
+      selectedEveningActivities: [],
+      errors: [],
+      calculateSleepHours: () => 7,
+      calculateWorkHours: () => 8,
+      trackBusinessEvent: jest.fn(),
+      trackError(name) { this.errors.push(name); },
+      createRoutineItems: jest.fn(create || (() => Promise.resolve(ITEMS))),
+      $notify: jest.fn(),
+      $router: { push: jest.fn() },
+      $apollo: {
+        mutate: jest.fn(finish || (() => Promise.resolve({ data: { completeOnboarding: null } }))),
+        query: jest.fn(saved || (() => Promise.resolve({ data: { routineItems: [] } }))),
+      },
+    });
+    ['saveRoutine', 'savedRoutineItems', 'completeOnboarding'].forEach((name) => {
+      vm[name] = methods[name].bind(vm);
+    });
+    return vm;
+  };
+  const fail = (message) => () => Promise.reject(new Error(message));
+
+  beforeEach(() => {
+    asGoogle();
+    localStorage.clear();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('goes to Home with the tour owed, and records no error', async () => {
+    const vm = finishing();
+    await vm.completeOnboarding();
+    expect(vm.$router.push).toHaveBeenCalledWith('/home');
+    expect(localStorage.getItem('home-tour-owed-to')).toBe('someone@example.com');
+    expect(vm.errors).toEqual([]);
+    expect(vm.$notify).not.toHaveBeenCalled();
+    expect(vm.$apollo.query).not.toHaveBeenCalled();
+    expect(vm.creating).toBe(false);
+  });
+
+  it('says so when it fails, and leaves the user where they were', async () => {
+    const vm = finishing({ create: fail('offline'), saved: fail('offline') });
+    await vm.completeOnboarding();
+    expect(vm.$notify).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error', title: "Couldn't finish setting up",
+    }));
+    expect(vm.errors).toEqual(['onboarding_completion_error']);
+    expect(vm.$router.push).not.toHaveBeenCalled();
+    expect(localStorage.getItem('home-tour-owed-to')).toBeNull();
+    expect(vm.creating).toBe(false);
+  });
+
+  it('finishes on the next press when the day was saved but the last step failed', async () => {
+    const vm = finishing({ finish: fail('timeout') });
+    await vm.completeOnboarding();
+    expect(vm.$notify).toHaveBeenCalledTimes(1);
+
+    // The server now refuses the same 100 points a second time.
+    vm.createRoutineItems.mockImplementation(fail('400:All 100 points of the day are already given out'));
+    vm.$apollo.query.mockResolvedValue({ data: { routineItems: ITEMS } });
+    vm.$apollo.mutate.mockResolvedValue({ data: { completeOnboarding: null } });
+    toastState.title = "Couldn't finish setting up";
+    await vm.completeOnboarding();
+    expect(vm.$router.push).toHaveBeenCalledWith('/home');
+    expect(vm.$notify).toHaveBeenCalledTimes(1);
+    expect(toastState.title).toBe('');
+  });
+
+  it('carries on when the day was saved and only the reply was lost', async () => {
+    const vm = finishing({
+      create: fail('timeout'),
+      saved: () => Promise.resolve({ data: { routineItems: ITEMS } }),
+    });
+    await vm.completeOnboarding();
+    expect(vm.$apollo.mutate).toHaveBeenCalledTimes(1);
+    expect(vm.$router.push).toHaveBeenCalledWith('/home');
+    expect(vm.$notify).not.toHaveBeenCalled();
   });
 });
