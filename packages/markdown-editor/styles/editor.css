@@ -195,8 +195,9 @@
     /* Vuetify takes the clicks away from what sits beside its dialog. */
     pointer-events: auto;
     position: fixed;
-    /* The clock and the notch of a phone. FloatingPanel reads it, in pixels. */
-    scroll-margin-top: max(var(--system-top-inset, 0px), env(safe-area-inset-top, 0px));
+    /* The clock and the notch of a phone. FloatingPanel reads it, in pixels.
+       No `0px` here: the build shortens it to `0`, which max() cannot compare. */
+    scroll-margin-top: max(var(--system-top-inset, env(safe-area-inset-top)), env(safe-area-inset-top));
     text-align: left;
     top: 0;
     visibility: hidden;

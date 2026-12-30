@@ -132,7 +132,7 @@ export default {
       const reference = this.reference();
       if (!panel || !reference || !this.open) return Promise.resolve();
       const padding = this.padding();
-      return computePosition(reference, panel, {
+      const place = computePosition(reference, panel, {
         placement: this.placement,
         strategy: 'fixed',
         middleware: [
@@ -146,9 +146,14 @@ export default {
               panel.style.maxWidth = `${availableWidth}px`;
             },
           }),
-          hide(),
         ],
-      }).then(({ x, y, middlewareData }) => {
+      });
+      // Asked apart from the place, and not as `fixed`: once an iPhone has panned
+      // the page for its keyboard, `fixed` counts from elsewhere than rectangles
+      // do. floating-ui allows for that in the anchor and not in the scrollers
+      // around it, so every line looked scrolled away and no menu ever showed.
+      const sight = computePosition(reference, panel, { strategy: 'absolute', middleware: [hide()] });
+      return Promise.all([place, sight]).then(([{ x, y }, { middlewareData }]) => {
         panel.style.left = `${Math.round(x)}px`;
         panel.style.top = `${Math.round(y)}px`;
         // Scrolled away inside its own scroller: hide, but stay open.

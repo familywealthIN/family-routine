@@ -35,6 +35,21 @@ for (const [where, host, value] of [
   });
 }
 
+for (const host of ['page', 'sheet', 'dialog']) {
+  test(`a menu shows in a ${host} that an iPhone panned for its keyboard`, async ({ page }) => {
+    const keyboard = await fakeKeyboard(page, { ios: true });
+    const { focusEnd, panel, expectCalm } = await open(page, { value: LONG, host });
+    await focusEnd();
+    await keyboard.open(Math.round(page.viewportSize().height * 0.45));
+    expect(await page.evaluate(() => window.visualViewport.offsetTop)).toBeGreaterThan(40);
+    await page.keyboard.type(' /');
+    // Its text box clips it in one kind of coordinates and it is placed in the other.
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('option', { name: 'Heading 1' })).toBeVisible();
+    await expectCalm();
+  });
+}
+
 test('a menu opening up stops below the clock', async ({ page }) => {
   const keyboard = await fakeKeyboard(page);
   const { focusEnd, panel, expectCalm } = await open(page, { value: LONG });
