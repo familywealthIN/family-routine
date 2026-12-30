@@ -1,0 +1,137 @@
+/* The bar over a selection and the cards for links. Panels, buttons and fields
+   have their look from styles/editor.css. */
+
+.rn-md-panel.rn-md-format {
+    flex-wrap: wrap;
+}
+
+.rn-md-format__turn {
+    gap: 0;
+    padding: 0 2px 0 8px;
+}
+
+.rn-md-format__turn .rn-md-icon {
+    color: rgba(0, 0, 0, .45);
+    font-size: 18px;
+}
+
+.rn-md-format__kind {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rn-md-panel.rn-md-format-menu {
+    width: 240px;
+}
+
+/* Names of buttons */
+.rn-md-tip {
+    background: rgba(15, 23, 42, .92);
+    border-radius: 6px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 500;
+    left: 0;
+    line-height: 18px;
+    opacity: 0;
+    padding: 4px 8px;
+    pointer-events: none;
+    position: absolute;
+    visibility: hidden;
+    white-space: nowrap;
+}
+
+.rn-md-tip--shown {
+    opacity: 1;
+    transition: opacity .12s;
+    visibility: visible;
+}
+
+.rn-md-tip__keys {
+    margin-left: 8px;
+    opacity: .65;
+}
+
+/* What the link card shows about a link */
+.rn-md-panel.rn-md-link-card {
+    max-width: 380px;
+}
+
+.rn-md-button.rn-md-link-card__address {
+    flex: 0 1 auto;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 8px;
+}
+
+.rn-md-link-card__address .rn-md-icon {
+    color: rgba(0, 0, 0, .45);
+    font-size: 16px;
+}
+
+.rn-md-link-card__text {
+    max-width: 230px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rn-md-link-card > .rn-md-button:not(.rn-md-link-card__address) {
+    flex: none;
+}
+
+/* Adding and editing a link */
+.rn-md-link-form__field {
+    display: block;
+    margin-bottom: 10px;
+}
+
+.rn-md-link-form__label {
+    color: rgba(0, 0, 0, .54);
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    margin-bottom: 4px;
+}
+
+.rn-md-link-form .rn-md-field[aria-invalid] {
+    border-color: #c62828;
+}
+
+.rn-md-panel .rn-md-link-form__error {
+    color: #c62828;
+    font-size: 12px;
+    margin: -4px 0 10px;
+}
+
+.rn-md-link-form__actions {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.rn-md-link-form__actions .rn-md-button:not(.rn-md-button--primary) {
+    margin-left: -8px;
+    margin-right: auto;
+    padding: 0 8px;
+}
+
+/* The text a link is being added to, while the form has the focus. */
+.rn-md-link-target {
+    background: rgba(40, 139, 213, .2);
+    border-radius: 2px;
+}
+
+.rn-md-link-caret {
+    border-left: 2px solid #288bd5;
+    margin: 0 -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rn-md-tip--shown {
+        transition: none;
+    }
+}

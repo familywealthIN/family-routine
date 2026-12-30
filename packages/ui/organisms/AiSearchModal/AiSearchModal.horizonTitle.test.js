@@ -10,7 +10,6 @@ const Vue = require('vue');
 const Vuetify = require('vuetify');
 
 jest.mock('vue-radar', () => ({}));
-jest.mock('vue-easymde', () => ({}));
 
 const AiSearchModal = require('./AiSearchModal.vue').default;
 

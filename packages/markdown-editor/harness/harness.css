@@ -1,0 +1,70 @@
+body {
+    background: #f4f6f9;
+    font-family: Georgia, serif;
+    margin: 0;
+}
+
+.page {
+    margin: 40px auto;
+    max-width: 640px;
+    padding: 0 24px;
+}
+
+.field {
+    background: #fff;
+    border: 1px solid #d8dee8;
+    border-radius: 10px;
+    margin-top: 12px;
+}
+
+.field--view .rn-markdown {
+    padding: 6px 10px;
+    padding-left: var(--gutter, 10px);
+}
+
+.sheet {
+    align-items: center;
+    background: rgba(0, 0, 0, .3);
+    display: flex;
+    inset: 0;
+    justify-content: center;
+    position: fixed;
+    z-index: 70;
+}
+
+.sheet__panel,
+.v-dialog {
+    background: #fff;
+    border-radius: 20px;
+    box-sizing: border-box;
+    max-height: 90vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 20px;
+    transform: translateY(0);
+    width: min(560px, 100vw);
+}
+
+/* The padding that ResponsiveSheet has, which is all the room beside a field. */
+.sheet__panel--app {
+    padding: 16px;
+}
+
+.v-dialog__content {
+    align-items: center;
+    background: rgba(0, 0, 0, .3);
+    display: flex;
+    height: 100%;
+    justify-content: center;
+    left: 0;
+    /* As Vuetify has it: whatever is put in here has to ask for its clicks. */
+    pointer-events: none;
+    position: fixed;
+    top: 0;
+    width: 100%;
+    z-index: 202;
+}
+
+.v-dialog {
+    pointer-events: auto;
+}

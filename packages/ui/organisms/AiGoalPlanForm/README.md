@@ -60,7 +60,7 @@ An organism component for AI-powered milestone planning with timeline editing an
 
 ### Timeline Editing
 
-* **Inline markdown editor**: VueEasymde for rich descriptions
+* **Inline markdown editor**: `@routine-notes/markdown-editor` for rich descriptions
 * **Editable titles**: Click to edit each milestone
 * **Period display**: Shows period name and date
 * **Color-coded dots**: Visual period differentiation
@@ -259,7 +259,7 @@ eventBus.$emit(EVENTS.GOALS_SAVED, {
 
 ## Dependencies
 
-* `vue-easymde` - Markdown editor
+* `@routine-notes/markdown-editor` - Markdown editor
 * `moment` - Date manipulation
 * `graphql-tag` - GraphQL queries
 * `vuetify` - UI components

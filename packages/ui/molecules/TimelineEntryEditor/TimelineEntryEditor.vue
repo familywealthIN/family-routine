@@ -27,6 +27,7 @@
           <markdown-editor
             :value="description"
             @input="$emit('update:description', $event)"
+            class="markdown-editor--outlined"
             variant="compact"
             :configs="editorConfig"
             :editor-key="`editor-${editorKey}`"
@@ -80,15 +81,13 @@ export default {
       type: [String, Number],
       default: 0,
     },
-    // Only timeline-specific overrides; the MarkdownEditor's "compact"
-    // variant contributes toolbar/status/spellcheck/rendering defaults.
+    // Overrides for the MarkdownEditor's "compact" variant.
     editorConfig: {
       type: Object,
       default: () => ({
         minHeight: '72px',
         maxHeight: '120px',
         placeholder: 'Enter goal description...',
-        previewRender: (plainText) => plainText.replace(/\n/g, '<br>'),
       }),
     },
   },
@@ -105,18 +104,5 @@ export default {
   color: rgba(0, 0, 0, 0.6);
   margin-bottom: 4px;
   display: block;
-}
-
-/* Override EasyMDE styles for compact display */
-.description-editor >>> .EasyMDEContainer .CodeMirror {
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
-  font-size: 16px;
-  line-height: 1.6;
-}
-
-.description-editor >>> .EasyMDEContainer .CodeMirror-scroll {
-  min-height: 72px;
-  max-height: 120px;
 }
 </style>

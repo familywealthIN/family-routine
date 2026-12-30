@@ -14,7 +14,6 @@
 // The organism reaches the atoms barrel through GoalRefSelector, which pulls
 // third-party components shipped as raw .vue files (jest won't transform them).
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const QuickGoalCreation = require('./QuickGoalCreation.vue').default;
 

@@ -1,0 +1,295 @@
+/* Images and embeds, in the text (shared by the editor and the view). */
+.rn-markdown .rn-md-image {
+    display: inline-block;
+    line-height: 0;
+    max-width: 100%;
+    position: relative;
+    vertical-align: middle;
+}
+
+.rn-markdown .rn-md-image > img {
+    border-radius: 8px;
+    display: block;
+}
+
+.rn-markdown .rn-md-image--broken > img {
+    display: none;
+}
+
+.rn-markdown .rn-md-image__broken {
+    align-items: center;
+    background: rgba(15, 23, 42, .04);
+    border-radius: 8px;
+    color: rgba(0, 0, 0, .54);
+    display: flex;
+    font-size: 13px;
+    gap: 10px;
+    line-height: 1.4;
+    max-width: 100%;
+    padding: 8px 12px;
+}
+
+.rn-markdown .rn-md-image__broken > .rn-md-icon {
+    font-size: 20px;
+}
+
+.rn-md-image__text {
+    min-width: 0;
+}
+
+.rn-md-image__alt,
+.rn-md-image__address {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rn-md-image__alt {
+    color: rgba(0, 0, 0, .72);
+}
+
+.rn-md-image__address {
+    font-size: 12px;
+}
+
+.rn-markdown .rn-md-embed {
+    background: rgba(0, 0, 0, .04);
+    border-radius: 12px;
+    cursor: default;
+    overflow: hidden;
+    padding-top: 56.25%;
+    position: relative;
+    width: 100%;
+}
+
+/* Weak on purpose: the first and last block have no margin at their ends. */
+.rn-md-embed {
+    margin: .75em 0;
+}
+
+.rn-md-embed > iframe {
+    border: 0;
+    height: 100%;
+    left: 0;
+    position: absolute;
+    top: 0;
+    width: 100%;
+}
+
+/* In the editor */
+.rn-markdown--editable .rn-md-image,
+.rn-markdown--editable .rn-md-embed {
+    cursor: pointer;
+}
+
+/* Over the frame, so that a press selects the embed. */
+.rn-md-embed__cover {
+    bottom: 0;
+    left: 0;
+    position: absolute;
+    right: 0;
+    top: 0;
+}
+
+/* A text that starts with an embed opens with it selected: no outline before
+   someone is in the text, or in the bar or card that belongs to it. */
+.rn-markdown--editable .rn-md-image.ProseMirror-selectednode,
+.rn-markdown--editable .rn-md-embed.ProseMirror-selectednode {
+    box-shadow: none;
+}
+
+.ProseMirror-focused .rn-md-image.ProseMirror-selectednode,
+.ProseMirror-focused .rn-md-embed.ProseMirror-selectednode,
+.rn-md-with-media-bar .rn-md-image.ProseMirror-selectednode,
+.rn-md-with-media-bar .rn-md-embed.ProseMirror-selectednode,
+.rn-md-with-media-card .rn-md-image.ProseMirror-selectednode,
+.rn-md-with-media-card .rn-md-embed.ProseMirror-selectednode {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(40, 139, 213, .75);
+}
+
+.rn-markdown--editable .rn-md-image.ProseMirror-selectednode {
+    border-radius: 8px;
+}
+
+.rn-markdown--editable .rn-md-embed.ProseMirror-selectednode {
+    border-radius: 12px;
+}
+
+/* The place to take hold is wider than the grip that shows it. */
+.rn-md-image__handle {
+    bottom: 0;
+    cursor: ew-resize;
+    opacity: 0;
+    position: absolute;
+    right: 0;
+    top: 0;
+    touch-action: none;
+    transition: opacity .12s;
+    width: 16px;
+}
+
+.rn-md-image__handle::after {
+    background: rgba(15, 23, 42, .6);
+    border: 1px solid rgba(255, 255, 255, .9);
+    border-radius: 4px;
+    content: '';
+    height: 44px;
+    max-height: 60%;
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 7px;
+}
+
+.ProseMirror-focused .rn-md-image.ProseMirror-selectednode > .rn-md-image__handle,
+.rn-md-image--resizing > .rn-md-image__handle {
+    opacity: 1;
+}
+
+.rn-md-image--broken > .rn-md-image__handle {
+    display: none;
+}
+
+.rn-md-image--resizing {
+    user-select: none;
+}
+
+/* While a file is on its way */
+.rn-md-upload {
+    align-items: center;
+    background: rgba(15, 23, 42, .04);
+    border-radius: 8px;
+    color: rgba(0, 0, 0, .54);
+    display: inline-flex;
+    font-size: 13px;
+    gap: 10px;
+    line-height: 1.4;
+    max-width: 100%;
+    padding: 8px 12px;
+    user-select: none;
+    vertical-align: middle;
+}
+
+.rn-md-upload__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rn-md-upload__spinner {
+    animation: rn-md-spin .8s linear infinite;
+    border: 2px solid rgba(40, 139, 213, .25);
+    border-radius: 50%;
+    border-top-color: #288bd5;
+    flex: none;
+    height: 16px;
+    width: 16px;
+}
+
+@keyframes rn-md-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* The hint for an empty line and the placeholder would share it. */
+.rn-markdown--editable .is-empty:has(> .rn-md-upload)::before {
+    content: none;
+}
+
+/* The bar and the cards */
+.rn-md-media-bar__alt {
+    font-size: 13px;
+    padding: 0 8px;
+}
+
+.rn-md-embed-offer {
+    padding: 0 10px 0 6px;
+}
+
+.rn-md-embed-offer .rn-md-icon {
+    color: #288bd5;
+}
+
+.rn-md-media-card__label {
+    color: rgba(0, 0, 0, .54);
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    margin-bottom: 4px;
+}
+
+.rn-md-media-card .rn-md-field[aria-invalid] {
+    border-color: #c62828;
+}
+
+.rn-md-panel .rn-md-media-card__hint,
+.rn-md-panel .rn-md-media-card__error {
+    font-size: 12px;
+    margin: 6px 0 0;
+}
+
+.rn-md-media-card__hint {
+    color: rgba(0, 0, 0, .54);
+}
+
+.rn-md-media-card__error {
+    color: #c62828;
+}
+
+.rn-md-media-card__actions {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.rn-md-media-card__actions > .rn-md-button--primary {
+    margin-left: auto;
+}
+
+.rn-md-media-card__actions > .rn-md-button:not(.rn-md-button--primary) {
+    margin-left: -4px;
+    padding: 0 8px 0 6px;
+}
+
+.rn-md-panel.rn-md-media-notice {
+    font-size: 13px;
+    padding: 10px 12px;
+    white-space: pre-line;
+    width: max-content;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .rn-md-image:hover > .rn-md-image__handle {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rn-md-image__handle {
+        transition: none;
+    }
+
+    .rn-md-upload__spinner {
+        animation-duration: 3s;
+    }
+}
+
+/* A finger needs more to take hold of. */
+@media (hover: none) and (pointer: coarse) {
+    .rn-md-image__handle {
+        right: -12px;
+        width: 40px;
+    }
+
+    .rn-md-image__handle::after {
+        right: 17px;
+    }
+
+    .rn-md-image:not(.ProseMirror-selectednode) > .rn-md-image__handle {
+        display: none;
+    }
+}

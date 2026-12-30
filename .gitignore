@@ -99,3 +99,5 @@ apps/server/qa/chat/reports/
 # /design-sync staging output
 ds-bundle/
 .design-sync/.cache/
+
+packages/markdown-editor/test-results/

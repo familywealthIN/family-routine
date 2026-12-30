@@ -17,7 +17,7 @@
 - **Router**: Vue Router
 - **UI Library**: Vuetify (Material Design)
 - **Icons**: Material Design Icons
-- **Rich Text**: EasyMDE (Markdown editor)
+- **Rich Text**: `packages/markdown-editor` (block editor on Tiptap; the value is markdown)
 - **Authentication**: Google OAuth 2.0 with JWT
 
 ### Backend

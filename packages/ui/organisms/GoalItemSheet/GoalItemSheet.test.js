@@ -14,8 +14,8 @@
  *      third-party webhook HTML into the app's DOM — that is what the sandboxed
  *      iframe behind "Full transcript" is for.
  *
- * `MarkdownField` is stubbed: EasyMDE is tested where it lives, and loading it
- * here would drag CodeMirror into every assertion. The stub owns a `draft` and
+ * `MarkdownField` is stubbed: the editor is tested where it lives, and loading it
+ * here would drag it into every assertion. The stub owns a `draft` and
  * commits THAT, exactly as the real field does — a stub that commits its
  * `value` prop instead would let the sheet pass while every contribution edit
  * was silently discarded (D-05).

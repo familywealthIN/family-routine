@@ -1,18 +1,19 @@
 /*
- * Rendered-markdown typography, shared by every surface that shows markdown:
- *   - the EasyMDE preview pane (full preview + side-by-side), which the
- *     MarkdownEditor tags with `rn-markdown` through EasyMDE's `previewClass`;
- *   - read-only renderers (vue-markdown), which put `rn-markdown` on their root.
- * One stylesheet, so a description reads the same in the editor's preview as
- * it does everywhere it is displayed. Everything is under `.rn-markdown` -
- * nothing here may match outside a rendered-markdown block.
+ * Markdown typography, shared by every surface that shows markdown:
+ *   - the editor's text area (MarkdownEditor);
+ *   - the read-only view (MarkdownView).
+ * One stylesheet and one set of type sizes, so text does not move or change
+ * size between Edit and Preview. Everything is under `.rn-markdown`: nothing
+ * here may match outside a markdown block.
  *
- * Font size and family are inherited from the host, headings scale in `em`,
- * so each surface keeps its own type scale. Colours are tokens on the root
- * class (not :root) so a host can retheme a block without touching this file.
+ * To restyle one surface, set these on any element around it:
+ *   --rn-md-font    font family
+ *   --rn-md-size    body size, in px; headings scale from it
+ *   --rn-md-line    body line height
+ * Colours are tokens on the root class.
  */
 .rn-markdown {
-    --rn-md-text: inherit;
+    --rn-md-text: rgba(0, 0, 0, .82);
     --rn-md-muted: rgba(0, 0, 0, .6);
     --rn-md-border: #e2e7ef;
     --rn-md-code-bg: rgba(0, 0, 0, .06);
@@ -25,7 +26,11 @@
     --rn-md-accent: #288bd5;
 
     color: var(--rn-md-text);
-    line-height: 1.6;
+    font-family: var(--rn-md-font, 'Plus Jakarta Sans', system-ui, sans-serif);
+    font-size: var(--rn-md-size, 15px);
+    /* Off in the editor, for the cursor. On here, lines would break elsewhere. */
+    font-variant-ligatures: none;
+    line-height: var(--rn-md-line, 1.6);
     max-width: 100%;
     min-width: 0;
     overflow-wrap: break-word;
@@ -53,19 +58,19 @@
 }
 
 .rn-markdown h1 {
-    font-size: 1.45em;
+    font-size: calc(var(--rn-md-size, 15px) * 1.45);
     line-height: 1.3;
     margin: 0 0 .6em;
 }
 
 .rn-markdown h2 {
-    font-size: 1.25em;
+    font-size: calc(var(--rn-md-size, 15px) * 1.25);
     line-height: 1.35;
     margin: 1.1em 0 .5em;
 }
 
 .rn-markdown h3 {
-    font-size: 1.1em;
+    font-size: calc(var(--rn-md-size, 15px) * 1.1);
     line-height: 1.4;
     margin: 1em 0 .45em;
 }
@@ -73,7 +78,7 @@
 .rn-markdown h4,
 .rn-markdown h5,
 .rn-markdown h6 {
-    font-size: 1em;
+    font-size: var(--rn-md-size, 15px);
     line-height: 1.45;
     margin: .9em 0 .4em;
 }
@@ -104,28 +109,15 @@
     margin: 0;
 }
 
-/* Checklists: markdown-it-task-lists (vue-markdown) tags its items, marked
-   (EasyMDE preview) does not - so match the leading checkbox either way. */
-.rn-markdown .task-list-item {
-    list-style: none;
-}
-
-.rn-markdown li:has(> input[type="checkbox"]:first-child) {
-    list-style: none;
-}
-
-.rn-markdown li > input[type="checkbox"]:first-child,
-.rn-markdown .task-list-item-checkbox {
-    margin: 0 .45em 0 -1.3em;
-    vertical-align: middle;
-    pointer-events: none;
-}
-
 .rn-markdown blockquote {
     border-left: 3px solid var(--rn-md-accent);
     color: var(--rn-md-muted);
     margin: .75em 0;
     padding: .15em 0 .15em .85em;
+}
+
+.rn-markdown blockquote > :first-child {
+    margin-top: 0;
 }
 
 .rn-markdown blockquote > :last-child {
@@ -145,14 +137,23 @@
     text-underline-offset: 2px;
 }
 
-/* Code */
+/* Code. Vuetify makes every `code` heavy, raised and wrapped in spaces of its
+   own, so all of that is taken back here. */
 .rn-markdown code {
     background: var(--rn-md-code-bg);
     border-radius: 4px;
+    box-shadow: none;
     color: var(--rn-md-code-text);
+    display: inline;
     font-family: ui-monospace, Menlo, Consolas, "Ubuntu Mono", monospace;
     font-size: .88em;
+    font-weight: inherit;
     padding: 1px 5px;
+}
+
+.rn-markdown code::before,
+.rn-markdown code::after {
+    content: none;
 }
 
 .rn-markdown pre {
@@ -172,7 +173,6 @@
     background: transparent;
     border: 0;
     border-radius: 0;
-    box-shadow: none;
     color: inherit;
     display: block;
     font-size: .88em;
@@ -215,4 +215,53 @@
     height: auto;
     max-width: 100%;
     vertical-align: middle;
+}
+
+/* Marks */
+.rn-markdown mark {
+    background: rgba(255, 213, 79, .45);
+    border-radius: 3px;
+    color: inherit;
+    padding: 0 .1em;
+}
+
+.rn-markdown sub,
+.rn-markdown sup {
+    font-size: .75em;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+}
+
+.rn-markdown sub {
+    bottom: -.25em;
+}
+
+.rn-markdown sup {
+    top: -.5em;
+}
+
+/*
+ * Icons. Until the font is there an icon is its name, a long word: cut off at
+ * the icon's own size, so that it does not lie over the text beside it.
+ */
+.rn-md-icon {
+    direction: ltr;
+    display: inline-block;
+    flex: none;
+    font-family: 'Material Icons';
+    font-feature-settings: 'liga';
+    -webkit-font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+    font-size: 18px;
+    font-style: normal;
+    font-weight: 400;
+    letter-spacing: normal;
+    line-height: 1;
+    overflow: hidden;
+    text-transform: none;
+    user-select: none;
+    -webkit-user-select: none;
+    white-space: nowrap;
+    width: 1em;
 }

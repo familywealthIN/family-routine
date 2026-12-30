@@ -5,7 +5,6 @@
  * user can act on (`User Not Found`) has to say what it was.
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const Container = require('../GroupInviteContainer.vue').default;
 const { SEND_INVITE_MUTATION } = require('../../composables/graphql/groupQueries');

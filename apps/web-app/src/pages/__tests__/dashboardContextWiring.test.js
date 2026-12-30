@@ -18,7 +18,6 @@
 // components shipped as raw .vue files in node_modules (jest won't transform
 // them). Stub them — they play no part in this wiring.
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 // Same for the native sign-in plugins, which ship untranspiled ESM, and the
 // gitignored blob config the drawer's Log out path reads client ids from.
 jest.mock('@codetrix-studio/capacitor-google-auth', () => ({ GoogleAuth: {} }));

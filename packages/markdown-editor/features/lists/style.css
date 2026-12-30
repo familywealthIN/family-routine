@@ -1,0 +1,158 @@
+/*
+ * Lists look the same in the editor and the read-only view. Every kind indents
+ * its text by the same 1.6em, so an item keeps its place when its kind changes.
+ */
+/* The class twice, to win from the 1.4em in markdown-content.css. */
+.rn-markdown.rn-markdown ul,
+.rn-markdown.rn-markdown ol {
+    padding-left: 1.6em;
+}
+
+.rn-markdown ul { list-style-type: disc; }
+.rn-markdown li ul { list-style-type: circle; }
+.rn-markdown li li ul { list-style-type: square; }
+.rn-markdown li li li ul { list-style-type: disc; }
+.rn-markdown ol { list-style-type: decimal; }
+.rn-markdown li ol { list-style-type: lower-alpha; }
+.rn-markdown li li ol { list-style-type: lower-roman; }
+.rn-markdown li li li ol { list-style-type: decimal; }
+
+.rn-markdown li::marker {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Room for three digits. */
+.rn-markdown.rn-markdown ol:has(> li:nth-child(100)) {
+    padding-left: 2.3em;
+}
+
+/* The marker sits beside the first line, whatever the item starts with. */
+.rn-markdown li > :first-child,
+.rn-markdown .rn-md-todo__body > :first-child {
+    margin-top: 0;
+}
+
+/*
+ * Bullets, to-dos and numbers right after each other read as one list:
+ * between them is the same space as between two items.
+ */
+.rn-markdown ul + ol,
+.rn-markdown ol + ul,
+.rn-markdown ul + .rn-md-todos,
+.rn-markdown .rn-md-todos + ul {
+    margin-top: -.5em;
+}
+
+.rn-markdown .rn-md-todos + .rn-md-todos {
+    margin-top: 0;
+}
+
+.rn-markdown li ul + ol,
+.rn-markdown li ol + ul,
+.rn-markdown li ul + .rn-md-todos,
+.rn-markdown li .rn-md-todos + ul {
+    margin-top: .15em;
+}
+
+/* To-dos */
+.rn-markdown ul.rn-md-todos {
+    list-style: none;
+}
+
+.rn-markdown .rn-md-todo {
+    position: relative;
+}
+
+.rn-markdown .rn-md-todo__body > p {
+    margin: 0;
+}
+
+.rn-markdown li > p + p,
+.rn-markdown .rn-md-todo__body > p + p {
+    margin-top: .35em;
+}
+
+.rn-markdown .rn-md-todo__body > ul,
+.rn-markdown .rn-md-todo__body > ol {
+    margin: .15em 0 0;
+}
+
+/* Only the to-do's own line is done, not what is listed under it. */
+.rn-markdown .rn-md-todo__box:checked ~ .rn-md-todo__body > p:first-child {
+    color: rgba(0, 0, 0, .5);
+    text-decoration: line-through;
+}
+
+.rn-markdown .rn-md-todo__box {
+    -webkit-appearance: none;
+    appearance: none;
+    background: #fff center / 12px no-repeat;
+    border: 1.5px solid rgba(0, 0, 0, .42);
+    border-radius: 4px;
+    box-sizing: border-box;
+    color: inherit;
+    cursor: pointer;
+    font-size: inherit;
+    height: 16px;
+    left: -1.6em;
+    margin: 0;
+    outline: none;
+    padding: 0;
+    position: absolute;
+    /* In the middle of the first line of text. */
+    top: calc(var(--rn-md-line, 1.6) * .5em - 8px);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    transition: background-color .12s, border-color .12s;
+    user-select: none;
+    -webkit-user-select: none;
+    width: 16px;
+}
+
+/* More room to hit it, without moving anything. */
+.rn-markdown .rn-md-todo__box::before {
+    bottom: -6px;
+    content: '';
+    left: -6px;
+    position: absolute;
+    right: -6px;
+    top: -6px;
+}
+
+.rn-markdown .rn-md-todo__box:checked {
+    background-color: #288bd5;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.4 6.4l2.5 2.4 4.7-5.2'/%3E%3C/svg%3E");
+    border-color: #288bd5;
+}
+
+.rn-markdown .rn-md-todo__box:focus-visible {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(40, 139, 213, .45);
+}
+
+.rn-markdown .rn-md-todo__box:disabled {
+    cursor: default;
+    pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .rn-markdown .rn-md-todo__box:not(:checked):not(:disabled):hover {
+        background-color: rgba(40, 139, 213, .12);
+        border-color: #288bd5;
+    }
+}
+
+/* 40px for a finger. Where two of these overlap, checkbox.js picks one. */
+@media (pointer: coarse) {
+    .rn-markdown .rn-md-todo__box::before {
+        bottom: -13.5px;
+        left: -11.5px;
+        right: -15.5px;
+        top: -13.5px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rn-markdown .rn-md-todo__box {
+        transition: none;
+    }
+}

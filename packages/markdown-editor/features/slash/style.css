@@ -1,0 +1,28 @@
+/* The menus that follow `/`, `:` and `@`. The rest of their look is the core's. */
+
+.rn-md-panel.rn-md-slash--blocks {
+    width: 320px;
+}
+
+.rn-md-panel.rn-md-slash--emoji {
+    width: 260px;
+}
+
+/* In full colour: the icons' see-through grey would fade them. */
+.rn-md-slash--emoji .rn-md-glyph {
+    color: #000;
+    font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+    font-size: 19px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 24px;
+}
+
+.rn-md-panel.rn-md-slash--dates {
+    width: 280px;
+}
+
+/* Instead of the line's own placeholder while a menu opened by a button waits. */
+.rn-markdown--editable .is-empty.rn-md-slash-hint::before {
+    content: attr(data-hint);
+}

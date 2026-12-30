@@ -11,7 +11,6 @@
  * read (ARCHITECTURE § 3.2).
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 jest.mock('@codetrix-studio/capacitor-google-auth', () => ({ GoogleAuth: {} }));
 jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
 jest.mock('../../blob/config', () => ({ gauthOption: {}, graphQLUrl: '' }), { virtual: true });

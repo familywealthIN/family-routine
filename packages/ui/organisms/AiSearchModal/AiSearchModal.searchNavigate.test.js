@@ -4,11 +4,9 @@
  * were reported as missing. Search must start unscoped.
  */
 /* eslint-env jest */
-// The modal pulls the atoms barrel and the markdown editor, which reach
-// third-party components shipped as raw .vue files that cannot be parsed
-// here. Search navigation never renders them.
+// The modal pulls the atoms barrel, which reaches third-party components
+// shipped as raw .vue files that cannot be parsed here. Search navigation never renders them.
 jest.mock('vue-radar', () => ({}));
-jest.mock('vue-easymde', () => ({}));
 
 const AiSearchModal = require('./AiSearchModal.vue').default;
 

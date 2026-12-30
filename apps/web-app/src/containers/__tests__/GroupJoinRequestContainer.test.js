@@ -9,7 +9,6 @@
  * GoalCreationContainerMissed.test.js convention.
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const Container = require('../GroupJoinRequestContainer.vue').default;
 const DeclineUnit = require('../GroupInviteDeclineContainer.vue').default;

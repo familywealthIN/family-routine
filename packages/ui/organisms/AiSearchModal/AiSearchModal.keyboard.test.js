@@ -5,7 +5,6 @@
  * off screen on the phone. The cap now follows the visual viewport.
  */
 jest.mock('vue-radar', () => ({}));
-jest.mock('vue-easymde', () => ({}));
 
 const AiSearchModalModule = require('./AiSearchModal.vue');
 

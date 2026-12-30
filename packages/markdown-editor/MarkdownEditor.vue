@@ -1,115 +1,199 @@
+<!--
+  A block editor whose value is markdown.
+
+  `input` fires with the new markdown whenever an edit changes it, never on
+  open: opening and closing a note leaves it exactly as it was written.
+-->
 <template>
-  <div class="markdown-editor" :class="wrapperClass">
-    <vue-easymde
-      :model-value="value"
-      :configs="resolvedConfig"
-      :key="editorKey"
-      ref="editor"
-      @update:modelValue="onInput"
-      @initialized="onInitialized"
+  <div
+    class="markdown-editor"
+    :class="[`markdown-editor--${variant}`, wrapperClass]"
+    @mousedown="onBackgroundPress"
+  >
+    <div
+      ref="surface"
+      class="markdown-editor__surface"
+      :style="surfaceStyle"
     />
+    <template v-if="mountId">
+      <component
+        :is="part"
+        v-for="(part, i) in parts"
+        :key="`${mountId}-${i}`"
+        :editor="editor"
+        :context="context"
+      />
+    </template>
   </div>
 </template>
 
 <script>
-import VueEasymde from 'vue-easymde';
+import './core/oldBrowsers';
 import defaultConfig from './configs/default';
 import compactConfig from './configs/compact';
-import fitInlineImages from './utils/fitInlineImages';
-import 'easymde/dist/easymde.min.css';
-// Order matters: the shared content rules must follow easymde.min.css, whose
-// `.editor-preview pre` / `table td` rules carry the same specificity.
+import allFeatures from './features';
+import { createEditor } from './core/createEditor';
+import { isTouchDevice } from './core/ui';
 import './styles/markdown-content.css';
-import './styles/easymde-preview.css';
+import './styles/editor.css';
 
-const VARIANTS = ['default', 'compact'];
+const CONFIGS = { default: defaultConfig, compact: compactConfig };
 
 export default {
   name: 'MarkdownEditor',
-  components: { VueEasymde },
 
   props: {
-    value: {
-      type: String,
-      default: '',
-    },
+    value: { type: String, default: '' },
     /**
-     * Shortcut for picking a pre-baked config:
-     *   "default" — full toolbar, comfortable height (goal descriptions).
-     *   "compact" — toolbar hidden, capped height (inline editors).
-     * Any object passed in `configs` takes precedence over the variant.
+     *   "default" - block handles, grows with its text (goal descriptions).
+     *   "compact" - no handles, capped height (inline editors in a form).
      */
     variant: {
       type: String,
       default: 'default',
-      validator: (v) => VARIANTS.includes(v),
+      validator: variant => !!CONFIGS[variant],
     },
     /**
-     * Config overrides merged on top of the chosen variant.
-     * Compact-specific tokens (placeholder/min/max height/previewRender)
-     * are accepted and forwarded to the compactConfig builder.
+     * Overrides for the variant: `placeholder`, `minHeight`, `maxHeight`, and
+     * `uploadImage(file)`, which stores a picture and resolves to its URL.
+     * Without it, pictures are added by URL only.
      */
-    configs: {
-      type: Object,
-      default: () => ({}),
+    configs: { type: Object, default: () => ({}) },
+    /** Change it to start over with the current `value`, undo history included. */
+    editorKey: { type: [String, Number], default: 0 },
+    wrapperClass: { type: [String, Array, Object], default: undefined },
+    /** For tests and the harness: run with only these features. */
+    features: { type: Array, default: () => allFeatures },
+    /** Starts with the cursor in the text; see `focus` for where. */
+    autofocus: { type: [Boolean, String, Object], default: false },
+    /** Accessible name of the text area. */
+    label: { type: String, default: 'Description' },
+  },
+
+  data: () => ({
+    /** Identifies the running editor; 0 while there is none. */
+    mountId: 0,
+  }),
+
+  computed: {
+    settings() {
+      return { ...CONFIGS[this.variant], ...this.configs };
     },
-    /**
-     * Forwarded to the underlying VueEasymde key. Change it to force a
-     * remount when parent state causes the CodeMirror instance to
-     * de-sync from the value prop (e.g. switching the active item).
-     */
-    editorKey: {
-      type: [String, Number],
-      default: 0,
-    },
-    wrapperClass: {
-      type: [String, Array, Object],
-      default: undefined,
+    surfaceStyle() {
+      const { minHeight, maxHeight } = this.settings;
+      return { minHeight: minHeight || null, maxHeight: maxHeight || null };
     },
   },
 
-  computed: {
-    resolvedConfig() {
-      if (this.variant === 'compact') {
-        return {
-          ...compactConfig(this.configs),
-          ...this.configs,
-        };
-      }
-      return {
-        ...defaultConfig,
-        ...this.configs,
-      };
+  watch: {
+    value(next) {
+      const editor = this.getEditorInstance();
+      if (editor) editor.markdown.set(next);
     },
+    editorKey: 'restart',
+    variant: 'restart',
+    'settings.placeholder'(placeholder) {
+      this.context.placeholder = placeholder;
+    },
+  },
+
+  // `editor`, `context` and `parts` stay out of `data`: Vue would walk into
+  // the whole document to observe it.
+  mounted() {
+    this.start();
+    if (this.autofocus) this.focus(this.autofocus === true ? 'end' : this.autofocus);
+  },
+
+  beforeDestroy() {
+    this.stop();
   },
 
   methods: {
-    /**
-     * vue-easymde emits this once per EasyMDE instance (including after an
-     * `editorKey` remount). With in-editor image previews on, keep each image
-     * line ratio-correct as CodeMirror redraws; re-measure only when a line
-     * actually changed, so the refresh's own redraw is a no-op.
-     */
-    onInitialized(easymde) {
-      const cm = easymde && easymde.codemirror;
-      if (!cm || !easymde.options || !easymde.options.previewImagesInEditor) return;
-      const fit = () => {
-        if (fitInlineImages(cm.getWrapperElement())) cm.refresh();
+    start() {
+      this.context = {
+        root: this.$el,
+        isTouch: isTouchDevice(),
+        uploadImage: file => this.settings.uploadImage(file),
+        canUploadImage: () => typeof this.settings.uploadImage === 'function',
       };
-      cm.on('update', fit);
-      fit();
+      this.editor = createEditor({
+        value: this.value,
+        features: this.features,
+        variant: this.variant,
+        placeholder: this.settings.placeholder,
+        context: this.context,
+        attributes: { 'aria-label': this.label },
+        onChange: markdown => this.$emit('input', markdown),
+        onFocus: ({ event }) => this.$emit('focus', event),
+        onBlur: ({ event }) => this.$emit('blur', event),
+      });
+      this.editor.contentComponent = this;
+      this.editor.mount(this.$refs.surface);
+      this.settle();
+      this.parts = this.editor.features.ui
+        .filter(part => !part.variants || part.variants.includes(this.variant));
+      this.mountId = this.lastMountId = (this.lastMountId || 0) + 1;
+      this.$emit('ready', this.editor);
     },
-    onInput(value) {
-      this.$emit('input', value);
-    },
+
     /**
-     * Escape hatch for callers that need the raw EasyMDE instance
-     * (e.g. to call simpleMde.codemirror.focus()). Mirrors the
-     * previous direct ref="markdownEditor" usage.
+     * Plugins such as the one keeping an empty line at the end act only on a
+     * transaction. Without this the first one would be the focus event, which
+     * Safari and iOS send in the middle of `commands.focus()`: the document
+     * then changes under that command and it throws.
      */
+    settle() {
+      const { state, view } = this.editor;
+      view.dispatch(state.tr.setMeta('rnSetValue', true).setMeta('addToHistory', false));
+    },
+
+    stop() {
+      this.mountId = 0;
+      if (!this.editor) return;
+      this.editor.destroy();
+      this.editor.contentComponent = null;
+    },
+
+    restart() {
+      this.stop();
+      // Let the old popups go before new ones are made for the new editor.
+      this.$nextTick(() => {
+        if (!this._isDestroyed) this.start();
+      });
+    },
+
+    /** Pressing the empty space below the text continues at its end. */
+    onBackgroundPress(event) {
+      if (event.target !== this.$refs.surface && event.target !== this.$el) return;
+      event.preventDefault();
+      this.focus('end');
+    },
+
+    /**
+     * 'start', 'end', a document position, or the point `{ x, y }` measured
+     * from the text's top left corner.
+     */
+    focus(where = 'end') {
+      if (!this.editor || this.editor.isDestroyed) return;
+      this.editor.commands.focus(
+        where && typeof where === 'object' ? this.positionAt(where) : where,
+      );
+    },
+
+    positionAt({ x, y }) {
+      const { view } = this.editor;
+      const box = view.dom.getBoundingClientRect();
+      const { paddingLeft, paddingTop } = window.getComputedStyle(view.dom);
+      const found = view.posAtCoords({
+        left: box.left + parseFloat(paddingLeft) + x,
+        top: box.top + parseFloat(paddingTop) + y,
+      });
+      return found ? found.pos : 'end';
+    },
+
+    /** The Tiptap editor, for callers that need more than text in and out. */
     getEditorInstance() {
-      const ref = this.$refs.editor;
-      return ref && ref.easymde ? ref.easymde : null;
+      return this.editor && !this.editor.isDestroyed ? this.editor : null;
     },
   },
 };

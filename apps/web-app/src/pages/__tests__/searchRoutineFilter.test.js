@@ -11,7 +11,6 @@
 // components shipped as raw .vue files in node_modules (jest won't transform
 // them). Stub it — it plays no part in searching.
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 jest.mock('../../containers/GoalEditSheetContainer.vue', () => ({
   __esModule: true,
   default: { render: (h) => h('div') },

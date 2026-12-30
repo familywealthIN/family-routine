@@ -112,8 +112,7 @@ export default {
   },
   data() {
     return {
-      // Only AI-task-specific overrides; the shared MarkdownEditor applies
-      // the compact preset for toolbar/status/spellcheck/rendering.
+      // Overrides for the MarkdownEditor's "compact" variant.
       editorConfig: {
         minHeight: '80px',
         maxHeight: '200px',
@@ -151,8 +150,6 @@ export default {
 </script>
 
 <style scoped>
-/* easymde CSS is bundled by @routine-notes/markdown-editor's MarkdownEditor. */
-
 .task-creation-form {
   width: 100%;
 }
@@ -186,28 +183,11 @@ export default {
   font-weight: 500 !important;
 }
 
-/* EasyMDE markdown editor styles */
-.task-description-editor >>> .EasyMDEContainer {
-  background: transparent;
-}
-
-.task-description-editor >>> .EasyMDEContainer .CodeMirror {
-  border: none;
+.task-description-editor {
   border-top: 1px solid #e8e8e8;
-  border-radius: 0;
-  font-size: 16px;
-  color: #666;
-  background: transparent;
-  padding: 0;
-}
-
-.task-description-editor >>> .EasyMDEContainer .CodeMirror-scroll {
-  min-height: 80px;
-  max-height: 200px;
-}
-
-.task-description-editor >>> .EasyMDEContainer .CodeMirror .CodeMirror-placeholder {
-  color: #aaa;
+  /* Lines the description up with the title above it. */
+  margin: 0 -10px;
+  padding-top: 4px;
 }
 
 /* Mobile responsive */
@@ -219,10 +199,6 @@ export default {
   .task-title-input >>> .v-input__control .v-input__slot,
   .task-title-input >>> input {
     font-size: 16px !important;
-  }
-
-  .task-description-editor >>> .EasyMDEContainer .CodeMirror {
-    font-size: 16px;
   }
 }
 </style>

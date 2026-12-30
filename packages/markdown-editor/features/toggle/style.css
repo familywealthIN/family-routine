@@ -1,0 +1,164 @@
+/*
+ * The editor and the view differ in their elements: a block with a button and
+ * a box for its text there, <details> and <summary> here. Both put the arrow
+ * in the same spot beside the title, over the space on the left.
+ */
+.rn-markdown {
+    --rn-md-toggle-indent: 26px;
+}
+
+.rn-markdown .rn-md-toggle {
+    margin: 0 0 .65em;
+    padding-left: var(--rn-md-toggle-indent);
+    position: relative;
+}
+
+.rn-markdown .rn-md-toggle:last-child {
+    margin-bottom: 0;
+}
+
+.rn-markdown .rn-md-toggle__title {
+    display: block;
+    list-style: none;
+    margin: 0;
+    /* Room for the arrow when there is no text. */
+    min-height: calc(1em * var(--rn-md-line, 1.6));
+}
+
+.rn-markdown .rn-md-toggle__title::-webkit-details-marker {
+    display: none;
+}
+
+.rn-markdown .rn-md-toggle__title + * {
+    margin-top: .3em;
+}
+
+.rn-markdown .rn-md-toggle > :last-child,
+.rn-markdown .rn-md-toggle__content > :last-child {
+    margin-bottom: 0;
+}
+
+.rn-markdown .rn-md-toggle__arrow {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    color: rgba(0, 0, 0, .6);
+    cursor: pointer;
+    display: flex;
+    font-size: 24px;
+    height: 24px;
+    justify-content: center;
+    left: -1px;
+    margin: 0;
+    outline: none;
+    padding: 0;
+    position: absolute;
+    top: calc((var(--rn-md-size, 15px) * var(--rn-md-line, 1.6) - 24px) / 2);
+    transition: transform .14s ease;
+    width: 24px;
+}
+
+.rn-markdown .rn-md-toggle--open > .rn-md-toggle__arrow,
+.rn-markdown .rn-md-toggle[open] > .rn-md-toggle__title > .rn-md-toggle__arrow {
+    transform: rotate(90deg);
+}
+
+.rn-markdown .rn-md-toggle__arrow > .rn-md-icon {
+    font-size: inherit;
+}
+
+.rn-markdown .rn-md-toggle__empty {
+    background: transparent;
+    border: 0;
+    color: rgba(0, 0, 0, .45);
+    cursor: default;
+    display: block;
+    font: inherit;
+    margin: .3em 0 0;
+    padding: 0;
+    text-align: left;
+}
+
+.rn-markdown .rn-md-toggle__empty[hidden] {
+    display: none;
+}
+
+/* View */
+.rn-markdown summary.rn-md-toggle__title {
+    cursor: pointer;
+    /* The space on the left opens it too. */
+    margin-left: calc(-1 * var(--rn-md-toggle-indent));
+    outline: none;
+    padding-left: var(--rn-md-toggle-indent);
+}
+
+.rn-markdown summary.rn-md-toggle__title:focus-visible {
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px rgba(40, 139, 213, .45);
+}
+
+/* Editor */
+.rn-markdown button.rn-md-toggle__empty {
+    border-radius: 6px;
+    cursor: pointer;
+    width: 100%;
+}
+
+.rn-markdown .rn-md-toggle:not(.rn-md-toggle--open) > .rn-md-toggle__content > :not(.rn-md-toggle__title) {
+    display: none;
+}
+
+.rn-markdown button.rn-md-toggle__arrow:focus-visible,
+.rn-markdown button.rn-md-toggle__empty:focus-visible {
+    box-shadow: 0 0 0 2px rgba(40, 139, 213, .45);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .rn-markdown button.rn-md-toggle__arrow:hover,
+    .rn-markdown summary.rn-md-toggle__title:hover > .rn-md-toggle__arrow {
+        background: rgba(15, 23, 42, .06);
+    }
+
+    .rn-markdown button.rn-md-toggle__empty:hover {
+        color: rgba(0, 0, 0, .6);
+    }
+}
+
+/* Fingers: a wider gutter, and more to hit than what is drawn. */
+@media (hover: none) and (pointer: coarse) {
+    .rn-markdown {
+        --rn-md-toggle-indent: 30px;
+    }
+
+    .rn-markdown .rn-md-toggle__arrow::after,
+    .rn-markdown button.rn-md-toggle__empty::after {
+        content: '';
+        position: absolute;
+    }
+
+    /* On the first line of a note there are only 6px above it. */
+    .rn-markdown .rn-md-toggle__arrow::after {
+        bottom: -10px;
+        left: -8px;
+        right: -8px;
+        top: -8px;
+    }
+
+    .rn-markdown button.rn-md-toggle__empty {
+        position: relative;
+    }
+
+    .rn-markdown button.rn-md-toggle__empty::after {
+        bottom: -8px;
+        left: 0;
+        right: 0;
+        top: -8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rn-markdown .rn-md-toggle__arrow {
+        transition: none;
+    }
+}

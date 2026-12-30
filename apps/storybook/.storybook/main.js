@@ -1,4 +1,5 @@
 const path = require('path');
+const { markdownEditorAliases, markdownEditorRules } = require('../../../packages/markdown-editor/webpack');
 
 module.exports = {
     stories: [
@@ -37,6 +38,8 @@ module.exports = {
             });
         }
 
+        config.module.rules.push(...markdownEditorRules);
+
         config.module.rules.push({
             test: /\.styl(us)?$/,
             use: [
@@ -67,6 +70,7 @@ module.exports = {
         // Deliberately no alias to apps/web-app so storybook remains isolated.
         config.resolve.alias = {
             ...config.resolve.alias,
+            ...markdownEditorAliases(),
             '@routine-notes/ui': path.resolve(__dirname, '../../../packages/ui'),
             '@routine-notes/markdown-editor': path.resolve(__dirname, '../../../packages/markdown-editor'),
             'vue$': 'vue/dist/vue.esm.js',

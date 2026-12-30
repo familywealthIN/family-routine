@@ -1,12 +1,12 @@
 module.exports = {
   testEnvironment: 'jsdom',
   rootDir: '.',
-  moduleFileExtensions: ['js', 'json', 'vue'],
+  moduleFileExtensions: ['js', 'mjs', 'json', 'vue'],
   transform: {
     '^.+\\.vue$': '@vue/vue2-jest',
-    '^.+\\.js$': 'babel-jest',
+    '^.+\\.m?js$': 'babel-jest',
   },
-  transformIgnorePatterns: ['/node_modules/(?!(@vue/composition-api|@babel/runtime|@babel/runtime-corejs2|@routine-notes)/)'],
+  transformIgnorePatterns: ['/node_modules/(?!(@vue/composition-api|@babel/runtime|@babel/runtime-corejs2|@routine-notes|markdown-it-emoji)/)'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@routine-notes/ui/(.*)$': '<rootDir>/../../packages/ui/$1',

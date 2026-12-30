@@ -5,7 +5,6 @@
  * "Not linked" although the page draws it under its parent.
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const Container = require('../GoalEditSheetContainer.vue').default;
 const { GOAL_ITEM_PARENT_QUERY } = require('../../composables/graphql/goalItemQueries');

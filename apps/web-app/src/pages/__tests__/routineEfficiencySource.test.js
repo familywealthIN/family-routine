@@ -16,7 +16,6 @@
 // components shipped as raw .vue files in node_modules (jest won't transform
 // them). Stub them — they play no part in the efficiency card.
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 // The page mounts the chassis now, so it also reaches the native sign-in
 // plugins through `utils/signOut` and the gitignored blob config behind them.
 jest.mock('@codetrix-studio/capacitor-google-auth', () => ({ GoogleAuth: {} }));

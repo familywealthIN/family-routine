@@ -1,0 +1,99 @@
+.rn-markdown .rn-md-callout {
+    /* Solid, so that one inside another does not turn grey. */
+    --rn-md-callout-tint: #eef6fc;
+    --rn-md-callout-icon: #1f6fab;
+
+    background: var(--rn-md-callout-tint);
+    border-radius: 10px;
+    display: flex;
+    gap: 10px;
+    margin: .75em 0;
+    padding: 11px 14px 11px 12px;
+}
+
+.rn-markdown .rn-md-callout--tip {
+    --rn-md-callout-tint: #eef6ef;
+    --rn-md-callout-icon: #2e7d32;
+}
+
+.rn-markdown .rn-md-callout--important {
+    --rn-md-callout-tint: #f4f1fb;
+    --rn-md-callout-icon: #6750a4;
+}
+
+.rn-markdown .rn-md-callout--warning {
+    --rn-md-callout-tint: #fdf4e3;
+    --rn-md-callout-icon: #a15c00;
+}
+
+.rn-markdown .rn-md-callout--caution {
+    --rn-md-callout-tint: #fcf0f0;
+    --rn-md-callout-icon: #c62828;
+}
+
+.rn-markdown .rn-md-callout__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.rn-markdown .rn-md-callout__body > :first-child {
+    margin-top: 0;
+}
+
+.rn-markdown .rn-md-callout__body > :last-child {
+    margin-bottom: 0;
+}
+
+/* As tall as a line of text, so it sits beside the first one. */
+.rn-markdown .rn-md-callout__icon {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    color: var(--rn-md-callout-icon);
+    display: flex;
+    flex: none;
+    font-size: 20px;
+    height: calc(var(--rn-md-size, 15px) * var(--rn-md-line, 1.6));
+    justify-content: center;
+    margin: 0;
+    outline: none;
+    padding: 0;
+    position: relative;
+    width: 24px;
+}
+
+.rn-markdown .rn-md-callout__icon > .rn-md-icon {
+    font-size: inherit;
+}
+
+.rn-markdown button.rn-md-callout__icon {
+    cursor: pointer;
+}
+
+.rn-markdown button.rn-md-callout__icon:focus-visible {
+    box-shadow: 0 0 0 2px rgba(40, 139, 213, .45);
+}
+
+.rn-md-callout-kinds.rn-md-panel--menu {
+    width: 190px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .rn-markdown button.rn-md-callout__icon:hover,
+    .rn-markdown button.rn-md-callout__icon[aria-expanded='true'] {
+        background: rgba(15, 23, 42, .07);
+    }
+}
+
+/* Fingers: more to hit than what is drawn. */
+@media (hover: none) and (pointer: coarse) {
+    .rn-markdown button.rn-md-callout__icon::after {
+        bottom: -8px;
+        content: '';
+        left: -8px;
+        position: absolute;
+        right: -8px;
+        top: -8px;
+    }
+}

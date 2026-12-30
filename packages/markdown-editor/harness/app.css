@@ -1,0 +1,18 @@
+/* What the app and Storybook have around the editor, in the order of
+   packages/ui/design.js and apps/web-app/src/main.js. For `app=1`. */
+@import '../../../node_modules/vuetify/dist/vuetify.css';
+@import '../../ui/styles/index.css';
+@import '../../ui/styles/app/global/theme-override.css';
+@import '../../ui/styles/app/global/ios-input-zoom-fix.css';
+@import '../../ui/styles/app/global/android-safe-area.css';
+
+/* As wide as without the app's root, which lays its children out as flex items. */
+.application .page {
+    box-sizing: content-box;
+    width: calc(100% - 48px);
+}
+
+.application .field,
+.application .sheet__panel--app {
+    box-sizing: content-box;
+}

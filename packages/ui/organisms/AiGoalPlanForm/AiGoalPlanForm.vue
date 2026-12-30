@@ -20,6 +20,7 @@
       <markdown-editor
         :value="localMilestoneData.description || ''"
         @input="updatePlanDescription"
+        class="markdown-editor--outlined"
         variant="compact"
         :editor-key="`plan-desc-${editorKey}`"
         :configs="planDescriptionConfig"

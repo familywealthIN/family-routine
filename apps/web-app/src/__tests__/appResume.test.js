@@ -12,7 +12,6 @@ jest.mock('@capacitor/local-notifications', () => ({ LocalNotifications: {} }));
 jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' } }));
 jest.mock('@codetrix-studio/capacitor-google-auth', () => ({ GoogleAuth: {} }));
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 jest.mock('../blob/config', () => ({
   config: {}, publicKey: '', isDevelopment: false, netlify: false, gauthOption: {}, graphQLUrl: '',
 }), { virtual: true });

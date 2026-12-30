@@ -1,0 +1,172 @@
+/* The phone's bar above the keyboard. */
+
+/* Space under the text, for scrolling its last line clear of the bar. */
+.rn-md-touchroom {
+    flex: none;
+    height: 0;
+    /* Pressing it is pressing the editor's empty space. */
+    pointer-events: none;
+}
+
+.rn-md-touchbar {
+    background: #fff;
+    box-shadow: 0 -1px 0 rgba(15, 23, 42, .08), 0 -6px 16px rgba(15, 23, 42, .05);
+    box-sizing: border-box;
+    color: rgba(0, 0, 0, .87);
+    font-family: var(--rn-md-font, 'Plus Jakarta Sans', system-ui, sans-serif);
+    font-size: 14px;
+    left: 0;
+    line-height: 1.4;
+    /* The home indicator, unless a keyboard already covers it. */
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) - var(--rn-md-hidden, 0px));
+    pointer-events: auto;
+    position: fixed;
+    top: 0;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    width: 100%;
+    /* Under the editor's popups (1000), above ResponsiveSheet (70). */
+    z-index: 999;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* The page would show in the gap while the bar catches up with the keyboard. */
+.rn-md-touchbar::after {
+    background: #fff;
+    content: '';
+    height: 50vh;
+    left: 0;
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+    top: 100%;
+}
+
+.rn-md-touchbar *,
+.rn-md-touchbar *::before,
+.rn-md-touchbar *::after {
+    box-sizing: border-box;
+}
+
+.rn-md-touchbar__main {
+    align-items: stretch;
+    display: flex;
+}
+
+.rn-md-touchbar__row {
+    align-items: center;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    padding: 4px 6px;
+    scrollbar-width: none;
+    /* Only sideways: up or down would drag the page along under the bar. */
+    touch-action: pan-x;
+}
+
+.rn-md-touchbar__row::-webkit-scrollbar {
+    display: none;
+}
+
+.rn-md-touchbar__group {
+    align-items: center;
+    display: flex;
+    flex: none;
+    gap: 2px;
+}
+
+.rn-md-touchbar__group + .rn-md-touchbar__group::before {
+    background: rgba(15, 23, 42, .1);
+    content: '';
+    flex: none;
+    height: 20px;
+    margin: 0 5px;
+    width: 1px;
+}
+
+.rn-md-touchbar .rn-md-button {
+    border-radius: 9px;
+    flex: none;
+    height: 40px;
+    min-width: 42px;
+    touch-action: pan-x;
+}
+
+.rn-md-touchbar .rn-md-button .rn-md-icon {
+    font-size: 22px;
+}
+
+.rn-md-touchbar .rn-md-button .rn-md-glyph {
+    font-size: 15px;
+}
+
+.rn-md-touchbar .rn-md-button[aria-disabled='true'] {
+    opacity: .3;
+}
+
+/* A finger covers no hover: the press itself has to show, and then be gone. */
+.rn-md-touchbar .rn-md-button:not([aria-disabled='true']):active {
+    background: rgba(15, 23, 42, .08);
+}
+
+.rn-md-touchbar .rn-md-button[aria-pressed='true']:active {
+    background: rgba(40, 139, 213, .22);
+}
+
+.rn-md-touchbar .rn-md-touchbar__button[aria-expanded] {
+    gap: 0;
+    padding: 0 2px 0 8px;
+}
+
+.rn-md-touchbar .rn-md-button .rn-md-touchbar__caret {
+    color: rgba(0, 0, 0, .45);
+    font-size: 18px;
+}
+
+.rn-md-touchbar .rn-md-touchbar__button[aria-expanded='true'] {
+    background: rgba(15, 23, 42, .06);
+}
+
+.rn-md-touchbar .rn-md-touchbar__close {
+    border-left: 1px solid rgba(15, 23, 42, .08);
+    border-radius: 0;
+    color: rgba(0, 0, 0, .54);
+    height: auto;
+    width: 50px;
+}
+
+.rn-md-touchbar__row--choices {
+    border-bottom: 1px solid rgba(15, 23, 42, .08);
+    gap: 6px;
+    padding: 7px 10px;
+}
+
+.rn-md-touchbar .rn-md-touchbar__choice {
+    border: 1px solid rgba(15, 23, 42, .12);
+    gap: 7px;
+    padding: 0 12px 0 10px;
+    white-space: nowrap;
+}
+
+.rn-md-touchbar .rn-md-touchbar__choice[aria-pressed='true'] {
+    border-color: rgba(40, 139, 213, .35);
+}
+
+.rn-md-touchbar .rn-md-touchbar__choice .rn-md-icon {
+    font-size: 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .rn-md-touchbar {
+        animation: rn-md-touchbar-in .16s ease-out;
+    }
+}
+
+/* Not its position: that belongs to the keyboard. */
+@keyframes rn-md-touchbar-in {
+    from { opacity: 0; }
+}

@@ -13,7 +13,6 @@
 // components shipped as raw .vue files in node_modules (jest won't transform
 // them). Stub them — they play no part in the error handling.
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 // MilestonesTime is on the chassis now, so it imports utils/signOut for the
 // drawer's Log out — which reaches the Google Auth plugin, shipped as ESM.
 jest.mock('@codetrix-studio/capacitor-google-auth', () => ({ GoogleAuth: {} }));

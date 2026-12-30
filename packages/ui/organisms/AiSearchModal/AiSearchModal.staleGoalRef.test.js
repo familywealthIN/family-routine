@@ -5,11 +5,9 @@
  * month plan to a week goal.
  */
 /* eslint-env jest */
-// The modal pulls the atoms barrel and the markdown editor, which reach
-// third-party components shipped as raw .vue files that cannot be parsed
-// here. The goalItemsRef watcher never renders them.
+// The modal pulls the atoms barrel, which reaches third-party components
+// shipped as raw .vue files that cannot be parsed here. The goalItemsRef watcher never renders them.
 jest.mock('vue-radar', () => ({}));
-jest.mock('vue-easymde', () => ({}));
 
 const AiSearchModal = require('./AiSearchModal.vue').default;
 

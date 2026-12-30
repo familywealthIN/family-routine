@@ -51,6 +51,7 @@
               <markdown-editor
                 v-model="localGoalItem.contribution"
                 ref="markdownEditor"
+                class="markdown-editor--outlined"
                 variant="default"
                 :editor-key="markdownEditorKey"
               />
@@ -251,10 +252,9 @@ export default {
       previousPeriod: null,
 
       // Bumped whenever `newGoalItem` swaps identity (new vs existing, or
-      // dialog closed → reopened). The underlying EasyMDE / CodeMirror
-      // instance caches its own buffer, so we pass this counter through
-      // MarkdownEditor's `editor-key` to force a remount — without it, a
-      // new task would still show the previous task's contribution.
+      // dialog closed → reopened). Passed to MarkdownEditor as `editor-key`
+      // so it starts over — without it, undo in a new task would bring back
+      // the previous task's contribution.
       markdownEditorKey: 0,
     };
   },
@@ -436,8 +436,8 @@ export default {
       // new goal item reference. Parents (PendingList, DashBoard,
       // GoalsFilterTime…) always *reassign* newGoalItem when the dialog
       // opens, so this watcher fires exactly once per open and we can
-      // bump unconditionally. Without the bump, CodeMirror keeps its
-      // previous buffer and a "new task" session still shows old content.
+      // bump unconditionally. Without the bump, a "new task" session could
+      // undo its way back into the old content.
       this.markdownEditorKey += 1;
 
       // Reset component state when newGoalItem is cleared (dialog closed)
@@ -533,8 +533,6 @@ export default {
 </script>
 
 <style>
-  /* easymde CSS is bundled by @routine-notes/markdown-editor's MarkdownEditor. */
-
   .no-shadow {
     box-shadow: none !important;
   }
@@ -592,19 +590,12 @@ export default {
     /* Editor fills its column rather than the viewport. The 100vw + negative
        margin full bleed only lines up when the containing block is centred on
        the viewport; here it is the narrower goal column, so it pulled the
-       editor and its toolbar off the left edge, where nothing can scroll
+       editor off the left edge, where nothing can scroll
        them back — left overflow is not part of scrollWidth. */
     .goal-creation .markdown-editor {
       width: 100%;
       margin-left: 0;
       margin-right: 0;
-    }
-    .goal-creation .markdown-editor .EasyMDEContainer .CodeMirror,
-    .goal-creation .markdown-editor .EasyMDEContainer .editor-toolbar,
-    .goal-creation .markdown-editor .EasyMDEContainer .editor-statusbar {
-      border-radius: 0;
-      border-left: 0;
-      border-right: 0;
     }
     .goal-creation .v-card {
       box-shadow: none !important;

@@ -11,7 +11,6 @@
  * empty groupId.
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const MembersContainer = require('../GroupMembersContainer.vue').default;
 const RowContainer = require('../GroupMemberRowContainer.vue').default;

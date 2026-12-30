@@ -10,7 +10,6 @@
  * (principle #7, the skeleton-is-a-disable-flag note).
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const Container = require('../PriorityBoardContainer.vue').default;
 

@@ -257,7 +257,7 @@ the pill, the toast and the model's wording cannot outrun the donuts.
 | `apps/server/src/schema/RoutineChatSchema.test.js` | chat body + per-proposal encryption round trip |
 | `apps/server/src/resolvers/routineChatRevise.test.js` | a corrected reply is scoped to the routine's own bubble and encrypted at rest |
 | `apps/server/tests/authMiddleware.spec.js` | an expired/garbage token leaves the request unauthenticated rather than refused |
-| `packages/markdown-editor/MarkdownEditor.test.js` | the CONTRIBUTION editor's `modelValue` / `update:modelValue` contract with vue-easymde — text really leaves CodeMirror |
+| `packages/markdown-editor/MarkdownEditor.test.js` | the CONTRIBUTION editor's `value` / `input` contract — typed text really leaves the editor, and opening it changes nothing |
 
 ### The CONTRIBUTION save path (D-05)
 

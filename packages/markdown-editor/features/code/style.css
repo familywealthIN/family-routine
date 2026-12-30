@@ -1,0 +1,235 @@
+/*
+ * Code blocks, the same in the editor and the view. The type is the shared
+ * stylesheet's; the box moves from `pre` to the block around it, so the bar
+ * stays put while the code scrolls sideways.
+ */
+.rn-code {
+    background: var(--rn-md-pre-bg);
+    border: 1px solid var(--rn-md-pre-border);
+    border-radius: 8px;
+    margin: .75em 0;
+    max-width: 100%;
+    position: relative;
+}
+
+.rn-markdown .rn-code > pre {
+    background: transparent;
+    border: 0;
+    margin: 0;
+    overscroll-behavior-x: contain;
+}
+
+/* As wide as its longest line, or the end of that line has no room beside it. */
+.rn-markdown .rn-code > pre > code {
+    min-width: 100%;
+    box-sizing: border-box;
+    -moz-tab-size: 2;
+    tab-size: 2;
+    width: max-content;
+}
+
+/* The language and the copy button */
+.rn-code__bar {
+    align-items: center;
+    color: #626b78;
+    display: flex;
+    font-size: 12px;
+    line-height: 1;
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    user-select: none;
+    -webkit-user-select: none;
+    z-index: 1;
+}
+
+.rn-code__language {
+    line-height: 1.4;
+    max-width: 180px;
+    overflow: hidden;
+    padding: 0 6px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rn-code__notice:not(:empty) {
+    line-height: 1.4;
+    padding: 0 2px 0 6px;
+    white-space: nowrap;
+}
+
+.rn-markdown .rn-code__button {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    color: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    flex: none;
+    font: inherit;
+    height: 26px;
+    justify-content: center;
+    margin: 0;
+    min-width: 28px;
+    outline: none;
+    padding: 0 5px;
+}
+
+.rn-code__button:focus-visible {
+    box-shadow: 0 0 0 2px rgba(40, 139, 213, .45);
+}
+
+.rn-code__button .rn-md-icon {
+    font-size: 16px;
+}
+
+.rn-code__pick .rn-code__language {
+    padding: 0 1px 0 3px;
+}
+
+/* The menu of languages */
+.rn-code-menu.rn-md-panel--menu {
+    width: 220px;
+}
+
+.rn-code-menu__head {
+    background: #fff;
+    margin: -6px -6px 4px;
+    padding: 6px 6px 2px;
+    position: sticky;
+    top: -6px;
+    z-index: 1;
+}
+
+/* Clear of the search field above and the rounded edge below. */
+.rn-code-menu .rn-md-menu__item {
+    scroll-margin: 54px 0 6px;
+}
+
+/* With a pointer the bar lies over the code, so it only shows when wanted. */
+@media (hover: hover) and (pointer: fine) {
+    .rn-code__bar {
+        background: var(--rn-md-pre-bg);
+        border-radius: 6px;
+        box-shadow: 0 0 0 3px var(--rn-md-pre-bg);
+        opacity: 0;
+        transition: opacity .12s;
+    }
+
+    .rn-code:hover > .rn-code__bar,
+    .rn-code.is-empty > .rn-code__bar,
+    .rn-code__bar:focus-within,
+    .rn-code__bar--open,
+    .rn-code__bar--noticing {
+        opacity: 1;
+    }
+
+    .rn-code__button:hover {
+        background: rgba(15, 23, 42, .06);
+        color: rgba(0, 0, 0, .87);
+    }
+}
+
+/* Under a finger it always shows, in a line of its own above the code. */
+@media not all and (hover: hover) and (pointer: fine) {
+    .rn-code__bar {
+        min-height: 40px;
+        position: static;
+    }
+
+    .rn-code__bar > :first-child {
+        margin-right: auto;
+    }
+
+    .rn-code__bar > .rn-code__language {
+        padding: 0 12px;
+    }
+
+    .rn-markdown .rn-code__pick {
+        padding-left: 9px;
+    }
+
+    .rn-markdown .rn-code__button {
+        height: 40px;
+        min-width: 44px;
+    }
+
+    .rn-markdown .rn-code > pre {
+        padding-top: 0;
+    }
+}
+
+/* Highlighting: highlight.js's class names, at 4.5:1 or better on the box. */
+.rn-code .hljs-comment,
+.rn-code .hljs-quote,
+.rn-code .hljs-meta {
+    color: #5d6879;
+}
+
+.rn-code .hljs-comment,
+.rn-code .hljs-quote,
+.rn-code .hljs-emphasis {
+    font-style: italic;
+}
+
+.rn-code .hljs-keyword,
+.rn-code .hljs-selector-tag,
+.rn-code .hljs-template-tag,
+.rn-code .hljs-doctag,
+.rn-code .hljs-name {
+    color: #8436a8;
+}
+
+.rn-code .hljs-string,
+.rn-code .hljs-regexp,
+.rn-code .hljs-code,
+.rn-code .hljs-char {
+    color: #28714a;
+}
+
+.rn-code .hljs-number,
+.rn-code .hljs-literal,
+.rn-code .hljs-symbol,
+.rn-code .hljs-bullet,
+.rn-code .hljs-link {
+    color: #9c4a12;
+}
+
+.rn-code .hljs-title,
+.rn-code .hljs-section,
+.rn-code .hljs-selector-id,
+.rn-code .hljs-selector-class {
+    color: #1f66a0;
+}
+
+.rn-code .hljs-type,
+.rn-code .hljs-built_in,
+.rn-code .hljs-class,
+.rn-code .hljs-selector-attr,
+.rn-code .hljs-selector-pseudo {
+    color: #0b6b76;
+}
+
+.rn-code .hljs-attr,
+.rn-code .hljs-attribute,
+.rn-code .hljs-variable,
+.rn-code .hljs-template-variable,
+.rn-code .hljs-property {
+    color: #80510f;
+}
+
+.rn-code .hljs-section,
+.rn-code .hljs-strong {
+    font-weight: 700;
+}
+
+.rn-code .hljs-addition {
+    background: #e3f4e8;
+    color: #24693f;
+}
+
+.rn-code .hljs-deletion {
+    background: #fdebec;
+    color: #a8232f;
+}

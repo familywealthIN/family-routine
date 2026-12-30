@@ -5,7 +5,6 @@
  */
 /* eslint-env jest */
 jest.mock('vue-radar', () => ({}));
-jest.mock('vue-easymde', () => ({}));
 
 const AiSearchModal = require('./AiSearchModal.vue').default;
 

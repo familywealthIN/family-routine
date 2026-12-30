@@ -1,3 +1,5 @@
+const { markdownEditorAliases, markdownEditorRules } = require('@routine-notes/markdown-editor/webpack');
+
 module.exports = {
   transpileDependencies: [
     '@routine-notes/ui',
@@ -10,6 +12,10 @@ module.exports = {
     },
     resolve: {
       symlinks: false,
+      alias: markdownEditorAliases(),
+    },
+    module: {
+      rules: markdownEditorRules,
     },
   },
   chainWebpack: (config) => {

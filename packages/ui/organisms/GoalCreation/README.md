@@ -78,7 +78,7 @@ A complex organism component for creating and editing goals with auto-save, mile
 
 ## Dependencies
 
-* VueEasymde - Markdown editor
+* `@routine-notes/markdown-editor` - Markdown editor
 * SubTaskItemList (molecule) - Subtask management
 * GoalTagsInput (molecule) - Tag input with autocomplete
 * TaskStatusTag (atom) - Status indicator

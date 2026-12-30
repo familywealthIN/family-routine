@@ -1,0 +1,223 @@
+/*
+ * Tables, the same in the view and in the editor. The box around the table has
+ * the outer line and the corners, and scrolls when the table is wider.
+ */
+.rn-md-table {
+    border: 1px solid var(--rn-md-table-line, #e3e6ea);
+    border-radius: 8px;
+    box-sizing: border-box;
+    margin: .75em 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    width: -moz-fit-content;
+    width: fit-content;
+}
+
+.rn-markdown .rn-md-table table {
+    border-collapse: separate;
+    border-spacing: 0;
+    display: table;
+    margin: 0;
+    max-width: none;
+    overflow: visible;
+    table-layout: auto;
+    width: auto;
+}
+
+.rn-markdown .rn-md-table th,
+.rn-markdown .rn-md-table td {
+    background: transparent;
+    border: 0 solid var(--rn-md-table-line, #e3e6ea);
+    border-width: 0 1px 1px 0;
+    box-sizing: border-box;
+    max-width: 360px;
+    min-width: 120px;
+    padding: 7px 12px;
+    position: relative;
+    text-align: left;
+    vertical-align: top;
+}
+
+.rn-markdown .rn-md-table tr > :last-child {
+    border-right-width: 0;
+}
+
+.rn-markdown .rn-md-table table > :last-child > tr:last-child > * {
+    border-bottom-width: 0;
+}
+
+.rn-markdown .rn-md-table tr,
+.rn-markdown .rn-md-table tbody tr:nth-child(even) {
+    background: transparent;
+}
+
+.rn-markdown .rn-md-table th {
+    background: #f6f8fa;
+    font-weight: 600;
+}
+
+.rn-markdown .rn-md-table p {
+    margin: 0;
+}
+
+/* An empty cell of the view keeps the height of the line it has while editing. */
+.rn-markdown--view .rn-md-table th:empty::before,
+.rn-markdown--view .rn-md-table td:empty::before {
+    content: '\200b';
+}
+
+/* The cursor before a table at the top is an element too: the table stays put. */
+.rn-markdown > .ProseMirror-gapcursor:first-child + .rn-md-table {
+    margin-top: 0;
+}
+
+/* Selected cells. The tint lies over the text, as that of the header has a colour. */
+.rn-markdown .rn-md-table .selectedCell::after {
+    background: rgba(40, 139, 213, .14);
+    bottom: 0;
+    content: '';
+    left: 0;
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+    top: 0;
+}
+
+/* The controls. Clips, so that nothing in it can make the page scroll. */
+.rn-md-table-layer {
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+    top: 0;
+    z-index: 3;
+}
+
+.rn-md-table-mark {
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 2px #288bd5;
+    position: absolute;
+}
+
+/* A handle is at the line around the table, in the middle of its row or column. */
+.rn-md-table-handle {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    outline: none;
+    padding: 0;
+    pointer-events: auto;
+    position: absolute;
+}
+
+/* Clear of the text at one side, and of the block's own handle at the other. */
+.rn-md-table-handle--row {
+    margin-left: -4px;
+    max-height: 32px;
+    transform: translateY(-50%);
+    width: 13px;
+}
+
+.rn-md-table-handle--column {
+    height: 16px;
+    transform: translate(-50%, -50%);
+    width: 32px;
+}
+
+.rn-md-table-handle__grip {
+    align-items: center;
+    background: #fff;
+    border-radius: 5px;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, .14), 0 1px 2px rgba(15, 23, 42, .08);
+    color: rgba(0, 0, 0, .54);
+    display: flex;
+    flex: none;
+    height: 12px;
+    justify-content: center;
+    width: 24px;
+}
+
+.rn-md-table-handle--row .rn-md-table-handle__grip {
+    transform: rotate(90deg);
+}
+
+.rn-md-table-handle__grip .rn-md-icon {
+    font-size: 16px;
+}
+
+.rn-md-table-handle--open .rn-md-table-handle__grip {
+    background: #288bd5;
+    box-shadow: none;
+    color: #fff;
+}
+
+.rn-md-table-add {
+    align-items: center;
+    background: rgba(15, 23, 42, .045);
+    border: 0;
+    border-radius: 5px;
+    color: rgba(0, 0, 0, .45);
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    outline: none;
+    padding: 0;
+    pointer-events: auto;
+    position: absolute;
+}
+
+.rn-md-table-add .rn-md-icon {
+    font-size: 14px;
+}
+
+/* Two classes, to be stronger than the width all menus have. */
+.rn-md-panel.rn-md-table-menu {
+    width: 210px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .rn-md-table-handle:not(.rn-md-table-handle--open):hover .rn-md-table-handle__grip {
+        background: #eef6fc;
+        color: #1f6fab;
+    }
+
+    .rn-md-table-add:hover {
+        background: rgba(40, 139, 213, .16);
+        color: #1f6fab;
+    }
+}
+
+/*
+ * For fingers: from the edge of the page to where the text of the cell starts,
+ * and mostly above the table. More would be in the way of tapping on the text.
+ * The layer is larger, for what is beside a table at the edge of the editor.
+ */
+.rn-md-table-layer--touch {
+    left: -16px;
+    top: -18px;
+}
+
+.rn-md-table-layer--touch .rn-md-table-handle--row {
+    justify-content: flex-end;
+    margin-left: -26px;
+    max-height: none;
+    min-height: 40px;
+    width: 40px;
+}
+
+.rn-md-table-layer--touch .rn-md-table-handle--column {
+    align-items: flex-end;
+    height: 40px;
+    padding-bottom: 10px;
+    transform: translate(-50%, -24px);
+    width: 56px;
+}

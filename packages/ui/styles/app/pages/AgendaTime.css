@@ -6,7 +6,10 @@
   .period-separator {
     border-bottom: 1px solid #ccc;
   }
-  /* Read-only markdown descriptions rendered by vue-markdown. */
+  /* Read-only markdown descriptions, at the size of the caption they sit in. */
+  .description-text >>> .rn-markdown {
+    --rn-md-size: 12px;
+  }
   .description-text >>> p {
     margin-bottom: 4px;
   }

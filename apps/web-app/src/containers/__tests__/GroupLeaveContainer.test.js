@@ -7,7 +7,6 @@
  * is never called — the old page's gate is gone, not merely hidden.
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const fs = require('fs');
 const path = require('path');

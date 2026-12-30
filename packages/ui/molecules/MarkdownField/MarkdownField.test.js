@@ -4,8 +4,8 @@
  *
  * Preview is the resting state and the preview itself is the way into edit mode,
  * which is the whole interaction. The editor and the renderer are stubbed: this
- * file is about WHEN each one is mounted and what leaves the component, not about
- * EasyMDE or marked.
+ * file is about WHEN each one is mounted and what leaves the component. They are
+ * tested in packages/markdown-editor.
  *
  * `commit` is the save signal the container depends on. It must carry the
  * TYPED text, fire once typing pauses (autosave) or edit mode is left, and never
@@ -15,9 +15,10 @@
  */
 jest.mock('@routine-notes/markdown-editor', () => ({
   __esModule: true,
+  loadMarkdownEditor: jest.fn(() => Promise.resolve()),
   MarkdownEditor: {
     name: 'MarkdownEditor',
-    props: ['value', 'variant', 'editorKey'],
+    props: ['value', 'variant', 'editorKey', 'autofocus', 'label'],
     render(h) {
       return h('textarea', {
         attrs: { 'data-testid': 'stub-editor' },
@@ -26,13 +27,9 @@ jest.mock('@routine-notes/markdown-editor', () => ({
       });
     },
   },
-}));
-
-jest.mock('vue-markdown', () => ({
-  __esModule: true,
-  default: {
-    name: 'VueMarkdown',
-    props: ['source', 'html'],
+  MarkdownView: {
+    name: 'MarkdownView',
+    props: { source: String, interactive: Boolean },
     render(h) {
       return h('div', { attrs: { 'data-testid': 'stub-rendered' } }, this.source);
     },
@@ -41,6 +38,7 @@ jest.mock('vue-markdown', () => ({
 
 const Vue = require('vue');
 
+const { loadMarkdownEditor } = require('@routine-notes/markdown-editor');
 const { default: MarkdownField, AUTOSAVE_MS } = require('./MarkdownField.vue');
 
 Vue.config.productionTip = false;
@@ -60,6 +58,8 @@ const render = (props = {}) => {
   return { vm, el: vm.$el, field, events };
 };
 
+const editorOf = (field) => field.$children.find((child) => child.$options.name === 'MarkdownEditor');
+
 const q = (el, testid) => el.querySelector(`[data-testid="${testid}"]`);
 
 describe('MarkdownField — preview is the resting state', () => {
@@ -70,19 +70,22 @@ describe('MarkdownField — preview is the resting state', () => {
     expect(q(el, 'markdown-toggle').textContent.trim()).toContain('Edit');
   });
 
-  it('renders the markdown with html turned OFF', () => {
-    const { el, field } = render();
-    const renderer = field.$children.find((child) => child.$options.name === 'VueMarkdown');
-    expect(renderer.source).toBe('Closes the **blocker**.');
-    expect(renderer.html).toBe(false);
-    expect(q(el, 'stub-rendered')).toBeTruthy();
+  it('renders the text', () => {
+    const { el } = render();
+    expect(q(el, 'stub-rendered').textContent).toBe('Closes the **blocker**.');
   });
 
-  it('renders under the shared rn-markdown styles the editor preview also uses', () => {
-    // Same class as the EasyMDE preview pane, so Preview here and the editor's
-    // eye button look identical and images are width-capped in both.
+  it('fetches the editor ahead of the click', () => {
+    loadMarkdownEditor.mockClear();
+    render();
+    expect(loadMarkdownEditor).toHaveBeenCalledTimes(1);
+  });
+
+  it('survives the editor not loading', async () => {
+    loadMarkdownEditor.mockReturnValueOnce(Promise.reject(new Error('offline')));
     const { el } = render();
-    expect(q(el, 'stub-rendered').classList.contains('rn-markdown')).toBe(true);
+    await Vue.nextTick();
+    expect(q(el, 'markdown-preview')).toBeTruthy();
   });
 
   it('shows the placeholder instead of an empty preview', () => {
@@ -112,13 +115,46 @@ describe('MarkdownField — entering edit mode', () => {
     expect(q(el, 'markdown-toggle').textContent.trim()).toContain('Preview');
   });
 
-  it('a click on a link inside the rendered text is a link, not an edit', async () => {
+  it('starts the cursor at the words that were clicked', async () => {
     const { el, field } = render();
-    const preview = q(el, 'markdown-preview');
-    const anchor = document.createElement('a');
-    preview.appendChild(anchor);
-    anchor.click();
+    q(el, 'stub-rendered').getBoundingClientRect = () => ({ left: 100, top: 200 });
+    q(el, 'stub-rendered').dispatchEvent(new MouseEvent('click', {
+      bubbles: true, clientX: 130, clientY: 212,
+    }));
     await Vue.nextTick();
+    expect(editorOf(field).autofocus).toEqual({ x: 30, y: 12 });
+  });
+
+  it('starts at the end from the toggle, and in an empty field', async () => {
+    const { el, field } = render();
+    q(el, 'markdown-toggle').dispatchEvent(new MouseEvent('mousedown'));
+    await Vue.nextTick();
+    expect(editorOf(field).autofocus).toBe('end');
+
+    const empty = render({ value: '' });
+    q(empty.el, 'markdown-preview').click();
+    await Vue.nextTick();
+    expect(editorOf(empty.field).autofocus).toBe('end');
+  });
+
+  it.each(['a', 'button', 'input', 'summary', 'iframe'])(
+    'a click on a <%s> inside the rendered text is not an edit',
+    async (tag) => {
+      const { el, field } = render();
+      const control = document.createElement(tag);
+      q(el, 'stub-rendered').appendChild(control);
+      control.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Vue.nextTick();
+      expect(field.editing).toBe(false);
+    },
+  );
+
+  it('selecting text to copy it is not an edit', async () => {
+    const { el, field } = render();
+    const spy = jest.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'blocker' });
+    q(el, 'markdown-preview').click();
+    await Vue.nextTick();
+    spy.mockRestore();
     expect(field.editing).toBe(false);
   });
 });
@@ -256,40 +292,39 @@ describe('MarkdownField — typing and committing', () => {
   });
 });
 
+describe('MarkdownField — ticking a to-do in the preview', () => {
+  it('saves at once and stays in the preview', async () => {
+    const { el, field, events } = render({ value: '- [ ] one' });
+    const view = field.$children.find((child) => child.$options.name === 'MarkdownView');
+    expect(view.interactive).toBe(true);
+    view.$emit('input', '- [x] one');
+    await Vue.nextTick();
+    expect(events.input).toEqual(['- [x] one']);
+    expect(events.commit).toEqual(['- [x] one']);
+    expect(field.editing).toBe(false);
+    expect(q(el, 'stub-rendered').textContent).toBe('- [x] one');
+  });
+});
+
 describe('MarkdownField — stats', () => {
   it('counts lines and words', () => {
     const { field } = render({ value: 'one two\nthree' });
     expect(field.stats).toBe('2 lines · 3 words');
   });
-});
 
-describe('MoleculeMarkdownField — iframe embeds in the preview', () => {
-  const YT = '<iframe width="560" height="315" src="https://www.youtube.com/embed/abc123" title="Demo" onload="alert(1)" frameborder="0"></iframe>';
-
-  it('draws its own sandboxed iframe for an allowed embed, between the text', () => {
-    const { el } = render({ value: `Before\n\n${YT}\n\nAfter` });
-    const frames = el.querySelectorAll('[data-testid="markdown-embed"] iframe');
-    expect(frames).toHaveLength(1);
-    const frame = frames[0];
-    expect(frame.getAttribute('src')).toBe('https://www.youtube.com/embed/abc123');
-    expect(frame.getAttribute('sandbox')).toContain('allow-scripts');
-    expect(frame.getAttribute('sandbox')).not.toContain('allow-top-navigation');
-    expect(frame.getAttribute('onload')).toBeNull();
-    const texts = [...el.querySelectorAll('[data-testid="stub-rendered"]')].map((n) => n.textContent.trim());
-    expect(texts).toEqual(['Before', 'After']);
-    // 315 / 560 keeps the pasted shape.
-    expect(frame.parentNode.style.paddingTop).toBe('56.25%');
-  });
-
-  it('leaves a disallowed iframe as text, still rendered with HTML off', () => {
-    const { el } = render({ value: '<iframe src="https://evil.example/x"></iframe>' });
-    expect(el.querySelector('iframe')).toBeNull();
-    expect(el.querySelector('[data-testid="stub-rendered"]').textContent).toContain('evil.example');
-  });
-
-  it('does not open the editor when the embed is clicked', () => {
-    const { el, events } = render({ value: YT });
-    el.querySelector('[data-testid="markdown-embed"]').click();
-    expect(events.editing).toEqual([]);
+  it.each([
+    ['- [ ] buy milk\n- [x] call Ann', 2, 4],
+    ['one\n\n- [ ] two\n- [ ] three', 3, 3],
+    ['1. one\n2. two', 2, 2],
+    ['## Plan\n\n---\n\n> **so** it is', 2, 4],
+    ['see [this page](https://example.com/a_b) now', 1, 4],
+    ['> [!toggle]- More here\n>\n> in it', 2, 4],
+    ['| a | b |\n| --- | --- |\n| c | d |', 2, 4],
+    ['Run\n\n```js\nnpm test\n```', 2, 3],
+    ['Look\n\n<iframe src="https://www.youtube.com/embed/x" height="315"></iframe>', 1, 1],
+    ['5 km for €20, नमस्ते', 1, 5],
+    ['', 0, 0],
+  ])('counts what is written in %j, not its signs', (value, lines, words) => {
+    expect(render({ value }).field.stats).toBe(`${lines} lines · ${words} words`);
   });
 });

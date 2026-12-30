@@ -29,7 +29,7 @@ A molecule component for editing timeline entries with title, description (Markd
 | date | String | Yes | - | Date string (e.g., "2025-W01", "2025-01") |
 | color | String | No | 'primary' | Timeline dot color |
 | editorKey | String/Number | No | 0 | Key for forcing editor refresh |
-| editorConfig | Object | No | Default config | EasyMDE configuration object |
+| editorConfig | Object | No | Default config | `placeholder`, `minHeight`, `maxHeight` for the MarkdownEditor |
 
 ## Events
 
@@ -41,31 +41,20 @@ A molecule component for editing timeline entries with title, description (Markd
 ## Features
 
 * **Inline editing**: Title and description editable in place
-* **Markdown support**: VueEasymde for rich text descriptions
-* **Compact design**: Minimal toolbar, optimized for timeline view
+* **Markdown support**: `@routine-notes/markdown-editor` for rich text descriptions
+* **Compact design**: The editor's `compact` variant, no block handles
 * **Color-coded dots**: Visual period differentiation
 * **Sync modifiers**: Two-way binding with `.sync`
 
 ## Editor Configuration
 
-Default EasyMDE config optimized for timeline entries:
+Defaults, on top of the editor's `compact` variant:
 
 ```javascript
 {
-    toolbar: false, // Hide toolbar for compact view
-    status: false, // Hide status bar
-    spellChecker: false, // Disable spell checker
-    hideIcons: ['side-by-side', 'fullscreen'],
     minHeight: '72px', // Match v-textarea (3 rows)
     maxHeight: '120px', // Prevent excessive height
     placeholder: 'Enter goal description...',
-    renderingConfig: {
-        singleLineBreaks: true,
-        markedOptions: {
-            breaks: true,
-            gfm: true, // GitHub Flavored Markdown
-        },
-    },
 }
 ```
 
@@ -120,13 +109,8 @@ Extracted from AiSearchModal template lines 272-313:
 
 ## Markdown Rendering
 
-The component supports GitHub Flavored Markdown:
-
-* **Headers**: `# H1`,  `## H2`
-* **Lists**: Ordered and unordered
-* **Bold/Italic**: `**bold**`,  `*italic*`
-* **Line breaks**: Preserved with `singleLineBreaks: true`
-* **Code blocks**: Inline and fenced
+The editor shows formatted text as it is typed and stores markdown. See
+`packages/markdown-editor/README.md` for everything it understands.
 
 ## Use Cases
 
@@ -146,5 +130,5 @@ The component supports GitHub Flavored Markdown:
 
 ## Dependencies
 
-* `vue-easymde` - Markdown editor component
+* `@routine-notes/markdown-editor` - Markdown editor component
 * `vuetify` - Timeline components and text fields

@@ -1,0 +1,155 @@
+/*
+ * The space left of the text for the handle, as wide as editor.css says. The
+ * boxes around the editor clip what sticks out, so it has to be inside.
+ */
+@media (hover: hover) and (pointer: fine) {
+    .rn-markdown--editable.rn-md-has-handle {
+        padding-left: calc(10px + var(--rn-md-gutter, 28px));
+    }
+}
+
+/* Clips, so that nothing in it can make the editor or what it is in scroll. */
+.rn-md-handle-layer {
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+    top: 0;
+    z-index: 2;
+}
+
+.rn-md-handle {
+    display: none;
+    height: 24px;
+    pointer-events: auto;
+    position: absolute;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .rn-md-handle {
+        display: flex;
+    }
+}
+
+.rn-md-handle__button {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    color: rgba(0, 0, 0, .36);
+    cursor: pointer;
+    display: inline-flex;
+    flex: 1;
+    font-size: 18px;
+    justify-content: center;
+    margin: 0;
+    min-width: 0;
+    outline: none;
+    /* The icon is wider than a narrow grip, but not the dots in it. */
+    overflow: hidden;
+    padding: 0;
+}
+
+.rn-md-handle__button .rn-md-icon {
+    font-size: 18px;
+}
+
+.rn-md-handle__grip {
+    cursor: grab;
+    touch-action: none;
+}
+
+.rn-md-handle__button--open {
+    background: rgba(40, 139, 213, .12);
+    color: #1f6fab;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .rn-md-handle__button:not(.rn-md-handle__button--open):hover {
+        background: rgba(15, 23, 42, .07);
+        color: rgba(0, 0, 0, .6);
+    }
+}
+
+/* Dragging. The grip stays, unseen: it is what follows the pointer. */
+.rn-md-handle--dragging {
+    opacity: 0;
+}
+
+.rn-md-handle--dragging .rn-md-handle__grip {
+    cursor: grabbing;
+}
+
+.rn-md-drop-line {
+    position: absolute;
+}
+
+.rn-md-ghost {
+    cursor: grabbing;
+    left: 0;
+    max-height: 240px;
+    opacity: .55;
+    overflow: hidden;
+    pointer-events: none;
+    position: fixed;
+    top: 0;
+    z-index: 1001;
+}
+
+/*
+ * Selected blocks. The tint lies over the block, which must keep its own
+ * background and not move; an item's reaches out over its marker.
+ */
+.rn-markdown--editable .rn-md-selected-block {
+    position: relative;
+    /* Scrolled into sight with its tint, not flush against the edge. */
+    scroll-margin: 8px;
+}
+
+.rn-markdown--editable .rn-md-selected-block::after {
+    background: rgba(40, 139, 213, .14);
+    border-radius: 6px;
+    bottom: -2px;
+    content: '';
+    left: -4px;
+    pointer-events: none;
+    position: absolute;
+    right: -4px;
+    top: -2px;
+}
+
+/* Items are close together, and where two tints overlap it shows. */
+.rn-markdown--editable li.rn-md-selected-block::after {
+    bottom: -1px;
+    left: calc(-1.6em - 4px);
+    top: -1px;
+}
+
+/* A line is too thin to tint, and browsers clip it to itself. */
+.rn-markdown--editable hr.rn-md-selected-block {
+    overflow: visible;
+}
+
+.rn-markdown--editable hr.rn-md-selected-block::after {
+    bottom: -9px;
+    top: -10px;
+}
+
+/* Elsewhere on the page nothing is selected, except by the block menu. */
+.rn-markdown--editable:not(.ProseMirror-focused):not(.rn-md-block-menu-open) .rn-md-selected-block::after {
+    display: none;
+}
+
+/* The menu */
+.rn-md-block-menu__head {
+    align-items: center;
+    display: flex;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.rn-md-block-menu__title {
+    font-weight: 600;
+}

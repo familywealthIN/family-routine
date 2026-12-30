@@ -90,7 +90,7 @@
                   <br />
                   <a @click="() => $router.push(`/agenda/tree/${task.id}`)">Go to Month Planner</a>
                   <div v-if="task.description" class="caption description-text">
-                    <vue-markdown class="rn-markdown" :source="task.description" :html="false"></vue-markdown>
+                    <markdown-view :source="task.description" />
                   </div>
                 </atom-flex>
               </atom-layout>
@@ -236,8 +236,7 @@
 <script>
 /* eslint-disable no-param-reassign */
 import moment from 'moment';
-import VueMarkdown from 'vue-markdown';
-import '@routine-notes/markdown-editor/styles/markdown-content.css';
+import { MarkdownView } from '@routine-notes/markdown-editor';
 
 import TimelineItemList from '@routine-notes/ui/molecules/TimelineItemList/TimelineItemList.vue';
 import ContainerBox from '@routine-notes/ui/templates/ContainerBox/ContainerBox.vue';
@@ -264,7 +263,7 @@ import { ROUTINE_DATE_QUERY, AGENDA_GOALS_QUERY } from '../composables/graphql/q
 export default {
   components: {
     GoalList,
-    VueMarkdown,
+    MarkdownView,
     TimelineItemList,
     ContainerBox,
     AtomAlert,

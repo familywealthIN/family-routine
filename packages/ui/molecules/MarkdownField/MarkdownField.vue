@@ -7,9 +7,10 @@
     chrome out of the way. Clicking the preview enters edit mode, which is the
     design's "cursor:text" affordance made real.
 
-    The editor itself is `@routine-notes/markdown-editor` (EasyMDE), which brings
-    its own toolbar. The mock hand-draws a toolbar strip; that is a mock standing
-    in for a real editor, not a spec to re-implement — see
+    The editor itself is `@routine-notes/markdown-editor`, a block editor that
+    shows the text as it will read, so going from Preview to Edit moves nothing
+    but the field's outline. The mock hand-draws a toolbar strip; that is a mock
+    standing in for a real editor, not a spec to re-implement — see
     docs/redesign/chassis.md § "Things the mocks get wrong on purpose".
 
     Pure presentational: `input` fires per keystroke for a live preview; `commit`
@@ -37,14 +38,15 @@
 
     <div v-if="editing" class="rn-mdf__editor" data-testid="markdown-editor">
       <markdown-editor
-        ref="editor"
         :value="draft"
         variant="default"
         :editor-key="editorKey"
+        :autofocus="caret"
+        :label="label"
         @input="onInput"
       />
       <div class="rn-mdf__stats">
-        <span>Markdown · GFM · line breaks kept</span>
+        <span>Type / for commands</span>
         <span data-testid="markdown-stats">{{ stats }}</span>
       </div>
     </div>
@@ -58,74 +60,49 @@
       @click="onPreviewClick"
     >
       <!--
-        `:html="false"` is the whole safety story for this field: a contribution
-        is user text, and letting it inject markup would make every goal item a
-        stored-XSS vector. Agent output is different — it is arbitrary webhook
-        HTML and goes through the sandboxed iframe in AgentResultModal instead.
+        MarkdownView never passes HTML through: a contribution is user text, and
+        letting it inject markup would make every goal item a stored-XSS vector.
+        The one exception, an iframe from an allowed host, it draws itself (see
+        utils/markdownEmbeds). Agent output is different — it is arbitrary
+        webhook HTML and goes through the sandboxed iframe in AgentResultModal.
       -->
-      <!--
-        `rn-markdown` is the shared rendered-markdown stylesheet, the same one
-        the editor's preview pane uses, so Preview here and the eye button in
-        the editor show the text identically (images capped to the width).
-      -->
-      <!--
-        Embeds are the one exception, and they never pass through as HTML:
-        `splitEmbeds` lifts an allowed https iframe's src out of the text and
-        the preview draws its OWN sandboxed iframe for it (utils/markdownEmbeds).
-      -->
-      <template v-if="hasValue">
-        <template v-for="(segment, index) in segments">
-          <div
-            v-if="segment.type === 'embed'"
-            :key="`embed-${index}`"
-            class="rn-mdf__embed"
-            :style="embedStyle(segment)"
-            data-testid="markdown-embed"
-          >
-            <iframe
-              :src="segment.src"
-              :title="segment.title"
-              sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
-              allow="encrypted-media; picture-in-picture; fullscreen; clipboard-write"
-              allowfullscreen
-              loading="lazy"
-              referrerpolicy="strict-origin-when-cross-origin"
-            ></iframe>
-          </div>
-          <vue-markdown
-            v-else
-            :key="`md-${index}`"
-            class="rn-markdown"
-            :source="segment.text"
-            :html="false"
-          />
-        </template>
-      </template>
+      <markdown-view
+        v-if="hasValue"
+        ref="view"
+        :source="draft"
+        interactive
+        @input="onTick"
+      />
       <span v-else>{{ placeholder }}</span>
     </div>
   </div>
 </template>
 
 <script>
-import VueMarkdown from 'vue-markdown';
-import { splitEmbeds } from '../../utils/markdownEmbeds';
-import { MarkdownEditor } from '@routine-notes/markdown-editor';
-import '@routine-notes/markdown-editor/styles/markdown-content.css';
+import { MarkdownEditor, MarkdownView, loadMarkdownEditor } from '@routine-notes/markdown-editor';
 
 /** How long typing must pause before the draft autosaves. */
 export const AUTOSAVE_MS = 1000;
 
+/** Markdown that is not a word of the text: embed code, code fences, addresses, ticks, callout names, numbers of a list. */
+const NOT_WORDS = /<iframe[\s\S]*?<\/iframe>|^[\s>]*(?:`{3,}|~{3,}).*|\]\([^)]*\)|^[\s>]*(?:[-*+]|\d+[.)])\s+\[[ x]\]|\[![a-z]+\]|^[\s>]*\d+[.)]\s/gim;
+/** A word has more to it than signs, as the dashes of a table do not. */
+const WORD = /[^\s!-/:-@[-`{-~]/;
+
+/** Parts of the rendered text that do something of their own when clicked. */
+const CONTROLS = 'a, button, input, label, summary, iframe, [role="button"], [data-no-edit]';
+
 export default {
   name: 'MoleculeMarkdownField',
-  components: { MarkdownEditor, VueMarkdown },
+  components: { MarkdownEditor, MarkdownView },
   props: {
     value: { type: String, default: '' },
     label: { type: String, default: 'CONTRIBUTION' },
     /** Shown in place of the preview when there is nothing written yet. */
     placeholder: { type: String, default: 'Click to add a contribution…' },
     /**
-     * Bumped by the parent when the underlying entity changes, so EasyMDE
-     * remounts instead of keeping the previous item's text in CodeMirror.
+     * Bumped by the parent when the underlying entity changes, so the
+     * editor starts over instead of keeping the previous item's undo history.
      */
     editorKey: { type: [String, Number], default: 0 },
   },
@@ -137,26 +114,27 @@ export default {
       /** The last text known saved — the prop's, or our own last commit. */
       saved: this.value || '',
       autosaveTimer: null,
+      /** Where the cursor starts: the point that was clicked, or the end. */
+      caret: 'end',
     };
   },
   computed: {
-    segments() {
-      return splitEmbeds(this.draft);
-    },
     hasValue() {
       return !!(this.draft && this.draft.trim());
     },
+    /** Only the lines with words on them: the editor does not show the empty ones between blocks. */
     stats() {
-      const text = this.draft || '';
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      return `${text.split('\n').length} lines · ${words} words`;
+      const lines = (this.draft || '').replace(NOT_WORDS, ' ').split('\n')
+        .map(line => line.split(/\s+/).filter(word => WORD.test(word)).length)
+        .filter(words => words);
+      return `${lines.length} lines · ${lines.reduce((sum, words) => sum + words, 0)} words`;
     },
   },
   watch: {
     /**
      * A save lands back here as a new prop. Mid-edit it must NOT reach the
-     * draft: the editor reseeds itself on any outside value, which would jump
-     * the cursor and drop whatever was typed while the save was in flight.
+     * draft: the editor takes on any outside value, which would jump the
+     * cursor and drop whatever was typed while the save was in flight.
      */
     value(next) {
       this.saved = next || '';
@@ -173,6 +151,11 @@ export default {
       this.draft = this.value || '';
       this.saved = this.draft;
     },
+  },
+  mounted() {
+    // Have the editor ready by the time the text is clicked. A failure shows
+    // when it is needed, not now.
+    loadMarkdownEditor().catch(() => {});
   },
   beforeDestroy() {
     // Leaving the page within the autosave delay still saves.
@@ -196,20 +179,29 @@ export default {
       this.saved = this.draft;
       this.$emit('commit', this.draft);
     },
-    /** 16:9 unless the pasted code gave a shape of its own. */
-    embedStyle(segment) {
-      if (segment.ratio) return { paddingTop: `${(segment.ratio * 100).toFixed(2)}%` };
-      if (segment.height) return { height: `${segment.height}px`, paddingTop: 0 };
-      return {};
+    /** A to-do ticked in the preview is a whole edit: save it at once. */
+    onTick(text) {
+      this.onInput(text);
+      this.commit();
     },
     toggle() {
+      this.caret = 'end';
       this.setEditing(!this.editing);
     },
     onPreviewClick(event) {
-      // A link inside the rendered markdown is a link, not an edit affordance.
-      const target = event && event.target;
-      if (target && target.closest && target.closest('a, .rn-mdf__embed')) return;
+      const { target } = event;
+      if (event.defaultPrevented || (target.closest && target.closest(CONTROLS))) return;
+      // Selecting some text to copy it ends in a click too.
+      if (String(window.getSelection() || '').trim()) return;
+      this.caret = this.pointInText(event);
       this.setEditing(true);
+    },
+    /** The clicked point, measured from the corner of the rendered text. */
+    pointInText({ clientX, clientY }) {
+      const { view } = this.$refs;
+      if (!view) return 'end';
+      const { left, top } = view.$el.getBoundingClientRect();
+      return { x: clientX - left, y: clientY - top };
     },
     setEditing(next) {
       if (next === this.editing) return;
@@ -272,12 +264,22 @@ export default {
   font-size: 16px;
 }
 
+/* The outline sits just outside the preview's own box, so the text is in the
+   same place in both. With a mouse the editor also needs a little room for the
+   grip of a block; what a wider gutter would take, the text would lose. */
 .rn-mdf__editor {
-  margin-top: 6px;
+  margin: 3px -11px 0;
   border-radius: 10px;
   border: 1px solid #288bd5;
   box-shadow: 0 0 0 3px rgba(40, 139, 213, .12);
   overflow: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rn-mdf__editor {
+    --rn-md-gutter: 2px;
+    margin-left: -13px;
+  }
 }
 
 .rn-mdf__stats {
@@ -291,28 +293,6 @@ export default {
   color: rgba(0, 0, 0, .45);
 }
 
-/* A responsive frame: the box takes its height from padding-top (the ratio),
-   and the iframe fills it, so a video scales with the sheet's width. */
-.rn-mdf__embed {
-  position: relative;
-  width: 100%;
-  padding-top: 56.25%;
-  margin: 8px 0;
-  border-radius: 12px;
-  overflow: hidden;
-  background: rgba(0, 0, 0, .04);
-  cursor: default;
-}
-
-.rn-mdf__embed iframe {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
-
 .rn-mdf__preview {
   margin: 4px -10px 0;
   padding: 6px 10px;
@@ -321,7 +301,6 @@ export default {
   min-height: 40px;
   font-size: 15px;
   line-height: 1.6;
-  color: rgba(0, 0, 0, .82);
   overflow-wrap: break-word;
 }
 
@@ -331,11 +310,5 @@ export default {
 
 .rn-mdf__preview--empty {
   color: rgba(0, 0, 0, .35);
-}
-
-/* The editor's own preview pane (eye button) reads at the Preview's size. */
-.rn-mdf__editor .rn-markdown {
-  font-size: 15px;
-  color: rgba(0, 0, 0, .82);
 }
 </style>

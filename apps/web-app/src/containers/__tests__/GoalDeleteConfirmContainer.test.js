@@ -11,7 +11,6 @@
  * Methods/computeds are exercised against a minimal vm-like context (no mount).
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const Container = require('../GoalDeleteConfirmContainer.vue').default;
 

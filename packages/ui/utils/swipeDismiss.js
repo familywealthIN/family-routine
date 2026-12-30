@@ -41,7 +41,6 @@ const IGNORE_SELECTOR = [
   '[contenteditable=""]',
   '[contenteditable="true"]',
   '.ProseMirror',
-  '.CodeMirror',
   '.v-slider',
   'canvas',
   '[draggable="true"]',

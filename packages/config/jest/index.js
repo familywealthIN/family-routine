@@ -1,11 +1,12 @@
 module.exports = {
     testEnvironment: 'jsdom',
-    moduleFileExtensions: ['js', 'json', 'vue'],
+    moduleFileExtensions: ['js', 'mjs', 'json', 'vue'],
     transform: {
         '^.+\\.vue$': '@vue/vue2-jest',
-        '^.+\\.js$': 'babel-jest',
+        '^.+\\.m?js$': 'babel-jest',
     },
-    transformIgnorePatterns: ['/node_modules/(?!(@vue/composition-api|@babel/runtime)/)'],
+    // `markdown-it-emoji` (packages/markdown-editor) publishes its list as a module only.
+    transformIgnorePatterns: ['/node_modules/(?!(@vue/composition-api|@babel/runtime|markdown-it-emoji)/)'],
     moduleNameMapper: {
         '\\.(css|less|scss|sass|styl|stylus)$': 'jest-transform-stub',
         '\\.(jpg|jpeg|png|gif|svg|ttf|woff|woff2)$': 'jest-transform-stub',

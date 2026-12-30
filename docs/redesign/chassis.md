@@ -234,8 +234,8 @@ paragraph where a fragment belongs breaks the Add-to-checklist contract.
 - Sample data, agent runs and webhooks are simulated in every file. The avatar is
   a remote URL — use the real profile image. Point rates (3h / 1h / 25%) and the
   About version label are placeholders — read `profileSettings`.
-- `@routine-notes/markdown-editor` (EasyMDE default config) already exists — use
-  the package, do not reimplement the toolbar the mock draws by hand.
+- `@routine-notes/markdown-editor` (a block editor) already exists — use the
+  package, do not reimplement the toolbar the mock draws by hand.
 - The Home mock's `"done with the PR"` demo **does not work**: its word filter drops
   tokens of <= 2 chars, so "PR" is stripped with the stop-words and nothing matches.
   It always falls through to "Which one? Tick it here:". Our `chatApi.js` resolves a

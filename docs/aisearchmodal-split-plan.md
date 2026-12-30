@@ -32,7 +32,7 @@ AiSearchModal is the most complex component in the codebase with **1, 762 lines*
 * OpenAI API (AI integration)
 * GraphQL (5 mutations, 2 queries)
 * GoalTagsInput molecule
-* VueEasymde (markdown editor)
+* `@routine-notes/markdown-editor`
 * eventBus (EVENTS. TASK_CREATED, EVENTS. GOALS_SAVED)
 * taskStatusMixin
 * getDates utility (stepupMilestonePeriodDate, getTimelineEntryPeriod, getTimelineEntryDate)
@@ -149,7 +149,7 @@ AiSearchModal is the most complex component in the codebase with **1, 762 lines*
 * `editorKey` (string - for editor refresh)
 
 **Features**:
-* Inline markdown editor (EasyMDE)
+* Inline markdown editor
 * Period/date display
 * Remove button
 * Auto-save integration
@@ -159,7 +159,7 @@ AiSearchModal is the most complex component in the codebase with **1, 762 lines*
 * `remove` - Entry deleted
 
 **Dependencies**:
-* VueEasymde
+* `@routine-notes/markdown-editor`
 * getDates utility
 
 ---

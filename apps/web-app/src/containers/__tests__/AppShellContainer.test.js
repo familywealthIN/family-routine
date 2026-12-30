@@ -9,7 +9,6 @@
  * there is nothing yet, "—" on a failed read, the number otherwise.
  */
 jest.mock('vue-radar', () => ({ __esModule: true, default: {} }));
-jest.mock('vue-easymde', () => ({ __esModule: true, default: {} }));
 
 const Container = require('../AppShellContainer.vue').default;
 const { XP_BALANCE_QUERY } = require('../../composables/graphql/queries');
