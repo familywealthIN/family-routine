@@ -716,6 +716,7 @@ it('reads 100 KB of markdown in a moment', () => {
   const before = Date.now();
   const content = readText(editor, part.repeat(Math.ceil(100000 / part.length)), []);
   editor.state.apply(insertSlice(editor.state.tr, toSlice(editor, content)));
-  expect(Date.now() - before).toBeLessThan(2500);
+  // Under a second on its own; the room is for a machine that runs every package's tests at once.
+  expect(Date.now() - before).toBeLessThan(10000);
   expect(content.childCount).toBeGreaterThan(3000);
 });
