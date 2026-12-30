@@ -29,6 +29,7 @@ export { default as RoutineCascadePanel } from './RoutineCascadePanel/RoutineCas
 export { default as RoutineChatThread } from './RoutineChatThread/RoutineChatThread.vue';
 export { default as RoutineComposer } from './RoutineComposer/RoutineComposer.vue';
 export { default as RoutineDeck } from './RoutineDeck/RoutineDeck.vue';
+export { default as RoutinePointsSheet } from './RoutinePointsSheet/RoutinePointsSheet.vue';
 export { default as RoutineTopBar } from './RoutineTopBar/RoutineTopBar.vue';
 export { default as GuidedTour } from './GuidedTour/GuidedTour.vue';
 export { default as UserDrawer } from './UserDrawer/UserDrawer.vue';

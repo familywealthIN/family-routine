@@ -36,7 +36,7 @@ export const Finished = Template.bind({});
 Finished.args = { stage: 'finished', title: 'Finished' };
 
 export const Failed = Template.bind({});
-Failed.args = { stage: 'failed', glyph: 'priority_high', title: 'Failed' };
+Failed.args = { stage: 'failed', title: 'Failed' };
 
 export const AllStages = (args, { argTypes }) => ({
   props: Object.keys(argTypes),

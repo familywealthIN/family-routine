@@ -27,6 +27,21 @@
       />
     </div>
 
+    <!-- The toolbar was changed after the plan was made: the plan does not follow
+         by itself, so it says what it is and how to get the other one. -->
+    <AtomAlert
+      v-if="periodMismatch"
+      type="warning"
+      dense
+      outlined
+      class="mb-3"
+      data-testid="plan-period-mismatch"
+    >
+      <span class="caption">
+        This is a plan for a {{ planPeriod }}. Send your text again to plan a {{ selectedPeriod }} instead, or set the period back to {{ planPeriod }} to save it.
+      </span>
+    </AtomAlert>
+
     <!-- Milestone explanation -->
     <AtomAlert
       v-if="selectedGoalRef"
@@ -88,6 +103,9 @@ import {
   AtomTextField,
   AtomTimeline,
 } from '../../atoms';
+
+/** The periods the server plans for (`PLAN_TIMEFRAMES` in aiApi.js). */
+const PLAN_PERIODS = ['week', 'month', 'year'];
 
 export default {
   name: 'OrganismAiGoalPlanForm',
@@ -187,7 +205,28 @@ export default {
         year: 'Yearly',
         lifetime: 'Lifetime',
       };
-      return periodMap[this.selectedPeriod] || 'Weekly';
+      return periodMap[this.planPeriod] || 'Weekly';
+    },
+    /**
+     * The period this plan is FOR. The server decides it (a request with the
+     * toolbar left on "day" comes back as a week plan) and the entries are cut
+     * to match, so the goal above them has to be saved with it too. Taking the
+     * toolbar's period instead filed a week plan's goal as a day goal.
+     */
+    planPeriod() {
+      const own = this.localMilestoneData && this.localMilestoneData.period;
+      return PLAN_PERIODS.includes(own) ? own : this.selectedPeriod;
+    },
+    /** The toolbar asks for another period than the plan on screen is for. */
+    periodMismatch() {
+      return !!this.localMilestoneData
+        && PLAN_PERIODS.includes(this.selectedPeriod)
+        && this.selectedPeriod !== this.planPeriod;
+    },
+    /** What the toolbar has to follow: the plan's period, and the one above it. */
+    planPeriodToAdopt() {
+      if (!this.localMilestoneData || !PLAN_PERIODS.includes(this.planPeriod)) return null;
+      return PLAN_PERIODS.includes(this.selectedPeriod) ? null : this.planPeriod;
     },
     planTitlePeriodData() {
       if (!this.localMilestoneData || !this.localMilestoneData.period) {
@@ -202,30 +241,31 @@ export default {
     },
     planTitleGoalData() {
       // This is the period and date for the plan title goal itself
-      if (!this.selectedPeriod || !this.localMilestoneData || !this.localMilestoneData.entries || !this.localMilestoneData.entries.length) {
+      if (!this.planPeriod || !this.localMilestoneData || !this.localMilestoneData.entries || !this.localMilestoneData.entries.length) {
         return { date: '', period: '' };
       }
 
       const firstEntryDate = this.localMilestoneData.entries[0].date || moment().format('DD-MM-YYYY');
       let planDate = firstEntryDate;
 
-      // Calculate the appropriate date based on the selected goal period
-      if (this.selectedPeriod === 'week') {
+      // Calculate the appropriate date based on the plan's own period
+      if (this.planPeriod === 'week') {
         const weekNo = moment(firstEntryDate, 'DD-MM-YYYY').weeks();
         planDate = moment(firstEntryDate, 'DD-MM-YYYY').weeks(weekNo).weekday(5).format('DD-MM-YYYY');
-      } else if (this.selectedPeriod === 'month') {
+      } else if (this.planPeriod === 'month') {
         planDate = moment(firstEntryDate, 'DD-MM-YYYY').endOf('month').format('DD-MM-YYYY');
-      } else if (this.selectedPeriod === 'year') {
+      } else if (this.planPeriod === 'year') {
         planDate = moment(firstEntryDate, 'DD-MM-YYYY').endOf('year').format('DD-MM-YYYY');
       }
 
-      return { date: planDate, period: this.selectedPeriod };
+      return { date: planDate, period: this.planPeriod };
     },
     isValid() {
       return !!(
         this.localMilestoneData
         && this.selectedTaskRef
-        && this.selectedPeriod
+        && this.planPeriod
+        && !this.periodMismatch
         && this.localMilestoneData.title
         && this.localMilestoneData.entries
         && this.localMilestoneData.entries.length > 0
@@ -278,6 +318,14 @@ export default {
       },
       immediate: true,
     },
+    // No plan is for a day: a toolbar still on it follows the plan, so its
+    // period and the parent goals it offers are the ones the save will use.
+    planPeriodToAdopt: {
+      handler(period) {
+        if (period) this.$emit('plan-period', { period, above: this.planTitlePeriodData });
+      },
+      immediate: true,
+    },
   },
   methods: {
     /**
@@ -308,7 +356,7 @@ export default {
       this.$emit('save-goals', {
         milestoneData: this.localMilestoneData,
         selectedRoutine: this.selectedTaskRef,
-        selectedGoalPeriod: this.selectedPeriod,
+        selectedGoalPeriod: this.planPeriod,
         planTitleGoalData: this.planTitleGoalData,
         selectedGoalRef: this.selectedGoalRef,
       });

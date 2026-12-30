@@ -15,6 +15,7 @@
     @update:loading="loading = $event"
     @update:saving="saving = $event"
     @period-above-changed="$emit('period-above-changed', $event)"
+    @plan-period="$emit('plan-period', $event)"
     @error="$emit('error', $event)"
     @success="$emit('success')"
     @goals-saved="$emit('goals-saved', $event)"
@@ -490,7 +491,7 @@ export default {
             if (/^\d{4}-\d{2}-\d{2}$/.test(formattedDate)) {
               formattedDate = moment(formattedDate, 'YYYY-MM-DD').format('DD-MM-YYYY');
             }
-            const timelineDate = getTimelineEntryDate(formattedDate, milestoneData.period);
+            const timelineDate = getTimelineEntryDate(formattedDate, entryPeriod);
 
             return this.$goals.addGoalItem({
               date: timelineDate,

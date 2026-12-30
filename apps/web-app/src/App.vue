@@ -60,6 +60,7 @@ import DesktopLayout from './layouts/DesktopLayout.vue';
 import AiSearchModal from './containers/AiSearchModalContainer.vue';
 import TimezoneSync from './components/TimezoneSync.vue';
 import { isSignedIn, registerDevicePush } from './services/pushSession';
+import { setPushStatus } from './services/pushStatus';
 import eventBus, { EVENTS } from './utils/eventBus';
 import { toastState, clearToast } from './plugins/notifications';
 
@@ -233,12 +234,19 @@ export default {
     },
 
     async initNativeFCM() {
-      // Request Local Notifications permission first
-      const localPerm = await LocalNotifications.requestPermissions();
-      if (localPerm.display !== 'granted') {
-        console.warn('Local notification permission not granted');
-        return;
-      }
+      // Before anything is asked: someone who allows notifications only later,
+      // in the phone's settings, is registered then, without a restart.
+      PushNotifications.addListener('registration', (token) => {
+        console.log('Device registered', token.value);
+        localStorage.setItem(GC_NOTIFICATION_TOKEN, token.value);
+        // Every start and every rotation: this device is one of possibly several.
+        registerDevicePush(this.$apollo && this.$apollo.provider.defaultClient, token.value);
+      });
+      PushNotifications.addListener('registrationError', ({ error } = {}) => {
+        console.warn('Push registration failed', error);
+        setPushStatus('failed', { reason: error || '' });
+      });
+
       if (Capacitor.getPlatform() === 'android') {
       // Create notification channel for Android
         await LocalNotifications.createChannel({
@@ -267,23 +275,10 @@ export default {
         });
       }
 
-      PushNotifications.requestPermissions().then((result) => {
-        console.log('pust notification result', result);
-        if (result.receive === 'granted') {
-          PushNotifications.register();
-        }
-      });
-
-      PushNotifications.addListener('registration', (token) => {
-        console.log('Device registered', token.value);
-        localStorage.setItem(GC_NOTIFICATION_TOKEN, token.value);
-        // Every start and every rotation: this device is one of possibly several.
-        registerDevicePush(this.$apollo && this.$apollo.provider.defaultClient, token.value);
-      });
-
-      // Foreground display and taps (buttons included) are pushService's: it
-      // re-posts with the routine's action buttons and routes every tap. A
-      // second listener here showed each foreground push twice.
+      // Asking, registering, foreground display and taps (buttons included) are
+      // pushService's (main.js starts it): it re-posts with the routine's action
+      // buttons and routes every tap. A second listener here showed each
+      // foreground push twice.
     },
 
     checkSoftKeys() {

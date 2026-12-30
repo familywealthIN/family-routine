@@ -137,6 +137,22 @@ describe('RoutineChatContainer quick replies', () => {
     expect(chips).toContain('Add a task');
   });
 
+  // The capture sheet files a task under today, so on a day that is over the
+  // chip put the task on a day the user was not looking at.
+  it('does not offer to add a task on a past day, with or without follow-ups', () => {
+    [[], ['Protect Thursdays']].forEach((followUps) => {
+      const chips = Container.computed.quickReplies.call({
+        routine: { ticked: true },
+        openItems: [],
+        briefDataBlocks: [],
+        isPastDay: true,
+        offeredFollowUps: () => followUps,
+      });
+      expect(chips.length).toBeGreaterThan(0);
+      expect(chips).not.toContain('Add a task');
+    });
+  });
+
   it('offers no chips at all until the routine is ticked', () => {
     const chips = Container.computed.quickReplies.call({
       routine: { ticked: false },
@@ -1520,12 +1536,14 @@ describe('RoutineChatContainer — Home keeps its accepted-proposal rendering', 
 // server's history plus the area/project context the brief caches.
 describe('RoutineChatContainer routine insight', () => {
   const insights = (ctx) => ctx.mutations.filter((m) => m.mutation === ROUTINE_INSIGHT_MUTATION);
-  const tick = Container.watch.tickState;
+  const SW = { id: 'sw', name: 'Start Work', tags: ['area:work'] };
+  const insightCtx = (over = {}) => makeCtx(null, {
+    routine: SW, endTime: '12:30', contextTags: [], isPastDay: false, ...over,
+  });
 
-  it('asks once when the focused routine turns ticked', async () => {
-    const ctx = makeCtx(null, { routineName: 'Start Work', contextTags: [], isPastDay: false });
-    tick.call(ctx, { ref: 'sw', ticked: true }, { ref: 'sw', ticked: false });
-    await flush();
+  it('asks for the card when the page reports a saved tick', async () => {
+    const ctx = insightCtx();
+    await ctx.requestInsight();
     expect(insights(ctx)).toHaveLength(1);
     expect(insights(ctx)[0].variables).toMatchObject({
       date: '12-09-2026', taskRef: 'sw', routineName: 'Start Work', brief: '',
@@ -1534,18 +1552,42 @@ describe('RoutineChatContainer routine insight', () => {
     expect(ctx.refetch).toHaveBeenCalled();
   });
 
-  it('does not ask when swiping onto a routine that was already ticked', async () => {
-    const ctx = makeCtx(null, { routineName: 'Start Work', contextTags: [], isPastDay: false });
-    tick.call(ctx, { ref: 'sw', ticked: true }, { ref: 'other', ticked: false });
-    await flush();
-    expect(insights(ctx)).toHaveLength(0);
+  // A routine is one cache entity for every day, so "it turned ticked" is also
+  // what going from an unticked day to a ticked one looks like. Only the page
+  // knows a tick was saved: nothing here may guess it from the routine.
+  it('has no watcher that takes a change of the ticked flag for a tick', () => {
+    expect(Container.watch.tickState).toBeUndefined();
+    const source = fs.readFileSync(path.join(__dirname, '../RoutineChatContainer.vue'), 'utf8');
+    const watchers = source.slice(source.indexOf('  watch: {'), source.indexOf('  methods: {'));
+    expect(watchers).not.toContain('requestInsight');
   });
 
   it('does not ask on a past day', async () => {
-    const ctx = makeCtx(null, { routineName: 'Start Work', contextTags: [], isPastDay: true });
-    tick.call(ctx, { ref: 'sw', ticked: true }, { ref: 'sw', ticked: false });
-    await flush();
+    const ctx = insightCtx({ isPastDay: true });
+    await ctx.requestInsight();
     expect(insights(ctx)).toHaveLength(0);
+  });
+
+  it('asks once while a card for the same routine and day is on its way', async () => {
+    const ctx = insightCtx();
+    await Promise.all([ctx.requestInsight(), ctx.requestInsight()]);
+    expect(insights(ctx)).toHaveLength(1);
+  });
+
+  it('writes the card for the routine that was ticked, though the deck was swiped on', async () => {
+    localStorage.setItem(`${CACHE_KEY_PREFIX}area:work`, JSON.stringify({
+      description: 'Ship the beta.', nextSteps: '', activity: [], timestamp: Date.now(),
+    }));
+    const ctx = insightCtx({ routine: { id: 'eve', name: 'Evening' }, taskRef: 'eve', endTime: '23:00' });
+    const asking = ctx.requestInsight({ routine: SW, date: '12-09-2026', endTime: '12:30' });
+    // The thread in view is another routine's: no typing dots there.
+    expect(ctx.typing).toBe(false);
+    await asking;
+    expect(insights(ctx)[0].variables).toMatchObject({
+      taskRef: 'sw', routineName: 'Start Work', brief: '[area:work]\nShip the beta.', windowEnd: '12:30',
+    });
+    expect(ctx.refetch).not.toHaveBeenCalled();
+    localStorage.clear();
   });
 
   it('sends the tick on the user clock with the minutes left in the window', () => {

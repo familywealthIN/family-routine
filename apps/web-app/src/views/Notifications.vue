@@ -11,6 +11,30 @@
         These are the day-level notifications.
       </p>
 
+      <div
+        v-if="deviceNotice"
+        class="rn-notifications__device"
+        :class="{ 'rn-notifications__device--off': !deviceNotice.ok }"
+        role="status"
+        :data-testid="`notifications-device-${device.state}`"
+      >
+        <i class="rn-mi rn-notifications__device-icon">{{ deviceNotice.icon }}</i>
+        <div class="rn-notifications__text">
+          <div class="rn-notifications__name">{{ deviceNotice.title }}</div>
+          <div v-if="deviceNotice.text" class="rn-notifications__desc">{{ deviceNotice.text }}</div>
+          <div v-if="device.reason" class="rn-notifications__desc" data-testid="notifications-device-reason">
+            {{ device.reason }}
+          </div>
+          <button
+            v-if="deviceNotice.action"
+            type="button"
+            class="rn-notifications__device-action"
+            data-testid="notifications-device-action"
+            @click="fixDevice(deviceNotice.action)"
+          >{{ deviceNotice.button }}</button>
+        </div>
+      </div>
+
       <div v-if="loadError" class="rn-notifications__error" data-testid="notifications-error">
         {{ loadError }}
       </div>
@@ -53,9 +77,15 @@
  * /settings/notifications — the day-level notifications sent by
  * apps/cron/src/lifecycle-notifications.js and the missed-days email, each on/off, plus the person's own
  * morning and evening times. Every change saves at once.
+ *
+ * In the app it also says whether this device can receive any of them: the
+ * switches are the account's, and all on means nothing on a phone that never
+ * allowed notifications (services/pushStatus.js).
  */
 import gql from 'graphql-tag';
+import { Capacitor } from '@capacitor/core';
 import AppShellContainer from '../containers/AppShellContainer.vue';
+import { canOpenSettings, openSettings, pushStatus } from '../services/pushStatus';
 import { signOut } from '../utils/signOut';
 
 const LOGOUT_KEY = 'logout';
@@ -109,11 +139,58 @@ export default {
     return {
       prefs: { ...DEFAULTS },
       loadError: '',
+      device: pushStatus,
     };
   },
 
   computed: {
     rows: () => PREF_ROWS,
+    /** What to say about this device; nothing in a browser or while unknown. */
+    deviceNotice() {
+      if (!Capacitor.isNativePlatform()) return null;
+      const { state, canAsk } = this.device;
+      if (state === 'ready') {
+        return { ok: true, icon: 'check_circle', title: 'This device gets your notifications.' };
+      }
+      if (state === 'off') {
+        const notice = {
+          icon: 'notifications_off',
+          title: 'Notifications are off on this device',
+          text: 'Nothing below will reach you here until you allow them.',
+        };
+        if (canAsk) return { ...notice, action: 'ask', button: 'Allow notifications' };
+        if (canOpenSettings()) return { ...notice, action: 'settings', button: 'Open Settings' };
+        return { ...notice, text: `${notice.text} In your phone's Settings, open Apps, routine-notes, Notifications.` };
+      }
+      if (state === 'failed') {
+        return {
+          icon: 'error_outline',
+          title: 'This device could not be set up for notifications',
+          text: 'Check your connection and try again.',
+          action: 'retry',
+          button: 'Try again',
+        };
+      }
+      if (state === 'unsaved') {
+        return {
+          icon: 'error_outline',
+          title: 'This device is not linked to your account yet',
+          text: 'Nothing below will reach you here. Check your connection and try again.',
+          action: 'retry',
+          button: 'Try again',
+        };
+      }
+      return null;
+    },
+  },
+
+  mounted() {
+    // Coming back from the phone's settings is what usually changes the answer.
+    document.addEventListener('visibilitychange', this.checkDevice);
+    this.checkDevice();
+  },
+  beforeDestroy() {
+    document.removeEventListener('visibilitychange', this.checkDevice);
   },
 
   async created() {
@@ -126,6 +203,19 @@ export default {
   },
 
   methods: {
+    /** Loaded here: the push plugin only exists in the app. */
+    async pushService() {
+      return (await import('../services/pushService')).default;
+    },
+    async checkDevice() {
+      if (!Capacitor.isNativePlatform() || document.visibilityState === 'hidden') return;
+      (await this.pushService()).check();
+    },
+    async fixDevice(action) {
+      if (action === 'settings') openSettings();
+      else if (action === 'ask') (await this.pushService()).init();
+      else await this.checkDevice();
+    },
     async setPref(key, value) {
       const before = this.prefs[key];
       this.prefs = { ...this.prefs, [key]: value };

@@ -247,12 +247,10 @@ describe('selecting and opening', () => {
 });
 
 describe('what the editor is given', () => {
-  it('siblings carry id, time and points — the "Until …" caption and the day\'s budget', () => {
-    expect(render().page.siblings).toEqual([
-      { id: 'mp', time: '06:30', points: 10 },
-      { id: 'sw', time: '09:00', points: 12 },
-      { id: 'wd', time: '11:30', points: 8 },
-    ]);
+  it('siblings are the complete routines — the editor lowers one to make room for another', async () => {
+    const { page } = render();
+    await tick();
+    expect(page.$refs.editor.siblings).toEqual(ITEMS);
   });
 
   it('the tag vocabulary is everything already in use plus what the user typed before', () => {

@@ -81,6 +81,17 @@ describe('AiSearchModal parent list for another period (D-07)', () => {
     expect(vm.fetchGoalsForPeriod).toHaveBeenCalledWith('day');
   });
 
+  // A plan made with the toolbar on "day" is for a week: the toolbar follows
+  // it, and the parents offered are the ones above the plan's dates, not today's.
+  it('follows a plan’s period and asks for the goals above the plan’s own dates', () => {
+    const above = { period: 'month', date: '31-01-2027' };
+    const vm = withMethods({ toolbarPeriod: 'day' });
+    vm.adoptPlanPeriod({ period: 'week', above });
+
+    expect(vm.toolbarPeriod).toBe('week');
+    expect(vm.$emit).toHaveBeenLastCalledWith('period-above-changed', above);
+  });
+
   it('on open, asks for week goals and keeps no parent from a leftover month list', () => {
     const state = {
       todayFormatted: '11-10-2026',

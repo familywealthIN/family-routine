@@ -47,6 +47,11 @@ import { MARK_GOAL_ITEM_MISSED_MUTATION } from '../composables/useGoalMutations'
  */
 const ADD_TASK_CHIP = 'Add a task';
 
+/** A routine's `area:`/`project:` tags, each once, in the order it lists them. */
+const contextTagsOf = (routine) => [
+  ...new Set(filterAreaProjectTags((routine && routine.tags) || [])),
+];
+
 /**
  * Offered once the routine's agent has today's result. The server answers it
  * without the model (`chatApi.asksToRunAgent`), so the words must match there.
@@ -208,8 +213,7 @@ export default {
     // --- "Before you start" ------------------------------------------------
     /** The focused routine's `area:`/`project:` tags, in the order it lists them. */
     contextTags() {
-      const tags = (this.routine && this.routine.tags) || [];
-      return [...new Set(filterAreaProjectTags(tags))];
+      return contextTagsOf(this.routine);
     },
     /**
      * One block per tag that has something cached, plus a head-only block for
@@ -268,7 +272,9 @@ export default {
       // just said ("Protect Thursdays", "Break down the pricing page"), which is
       // what keeps a conversation going instead of resetting it every turn.
       const offered = this.offeredFollowUps();
-      if (offered.length) return [...offered, ADD_TASK_CHIP];
+      // A day that is over takes no new tasks, so it does not offer one.
+      const addTask = this.isPastDay ? [] : [ADD_TASK_CHIP];
+      if (offered.length) return [...offered, ...addTask];
       const chips = [];
       // An agent with today's result leads: what it made is the likeliest thing
       // to talk about, and redoing it is one tap.
@@ -280,11 +286,7 @@ export default {
       }
       chips.push('How am I doing?');
       chips.push('How was my week?');
-      chips.push(ADD_TASK_CHIP);
-      return chips;
-    },
-    tickState() {
-      return { ref: this.taskRef, ticked: !!(this.routine && this.routine.ticked) };
+      return [...chips, ...addTask];
     },
     /** What the model is told about the routine the user is looking at. */
     chatContext() {
@@ -352,13 +354,6 @@ export default {
       },
       immediate: true,
     },
-    // Ticking the routine is what opens the chat; the routine answers "how do I
-    // improve this?" straight away (once per routine per day — the server
-    // returns the existing paragraph rather than writing a second one).
-    // Keyed by routine: swiping from an unticked card to a ticked one is not a tick.
-    tickState(now, before) {
-      if (now.ticked && before && !before.ticked && now.ref === before.ref) this.requestInsight();
-    },
     // Coming back from a past day, where the brief deliberately does not render.
     isPastDay(past) {
       if (!past) this.ensureBriefContext();
@@ -403,8 +398,8 @@ export default {
         .slice(0, 3);
     },
     /** The area/project context the brief already caches, as plain text. */
-    insightBrief() {
-      return this.contextTags.map((tag) => {
+    insightBrief(tags = this.contextTags) {
+      return tags.map((tag) => {
         const cached = getCachedDashboard(tag);
         if (!cached) return '';
         return [`[${tag}]`, cached.description, cached.nextSteps && `Next steps:\n${cached.nextSteps}`]
@@ -416,36 +411,55 @@ export default {
      * closes and the minutes still left in it. The server only knows UTC and
      * does not know where the window ends.
      */
-    tickMoment(now = new Date()) {
+    tickMoment(now = new Date(), windowEnd = this.endTime) {
       const pad = (n) => String(n).padStart(2, '0');
       const tickedAt = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-      const end = /^(\d{1,2}):(\d{2})$/.exec(String(this.endTime || ''));
+      const end = /^(\d{1,2}):(\d{2})$/.exec(String(windowEnd || ''));
       if (!end) return { tickedAt, windowEnd: null, minutesLeft: null };
       let left = (Number(end[1]) * 60 + Number(end[2])) - (now.getHours() * 60 + now.getMinutes());
       if (left < -12 * 60) left += 24 * 60; // a window that closes after midnight
-      return { tickedAt, windowEnd: this.endTime, minutesLeft: Math.max(0, left) };
+      return { tickedAt, windowEnd, minutesLeft: Math.max(0, left) };
     },
-    async requestInsight() {
-      if (this.isPastDay || !this.taskRef) return;
-      const { taskRef, date } = this;
-      this.typing = true;
+    /**
+     * Ticking the routine is what opens the chat; the routine answers "how do I
+     * improve this?" straight away, as its coach card.
+     *
+     * The page calls this once the server has SAVED a tick or a redeem. It used
+     * to be a watcher on the routine turning ticked, but a routine is one cache
+     * entity shared by every day: opening an unticked today after a ticked
+     * yesterday looked like a tick, and wrote a card counting a day that was
+     * not done yet. The card is written once per day, so it stayed wrong.
+     *
+     * @param {Object} [p.routine] the ticked routine; the user may have swiped on.
+     */
+    async requestInsight({ routine = this.routine, date = this.date, endTime = this.endTime } = {}) {
+      const taskRef = (routine && routine.id) || '';
+      if (!taskRef || (this.isPastDay && date === this.date)) return;
+      const key = `${date}|${taskRef}`;
+      if (!this.insightsInFlight) this.insightsInFlight = new Set();
+      if (this.insightsInFlight.has(key)) return;
+      this.insightsInFlight.add(key);
+      const inView = () => taskRef === this.taskRef && date === this.date;
+      const showTyping = inView();
+      if (showTyping) this.typing = true;
       try {
         await this.$apollo.mutate({
           mutation: ROUTINE_INSIGHT_MUTATION,
           variables: {
             date,
             taskRef,
-            routineName: this.routineName,
-            brief: this.insightBrief(),
-            ...this.tickMoment(),
+            routineName: routine.name || 'this routine',
+            brief: this.insightBrief(contextTagsOf(routine)),
+            ...this.tickMoment(new Date(), endTime),
           },
         });
-        if (taskRef === this.taskRef && date === this.date) this.refetch();
+        if (inView()) this.refetch();
       } catch (error) {
         // Optional extra: the chat is open and usable without it.
         console.warn('[RoutineChat] routine insight failed:', error);
       } finally {
-        this.typing = false;
+        this.insightsInFlight.delete(key);
+        if (showTyping) this.typing = false;
       }
     },
     /** Re-read the thread from the network. Resolves when the read settles. */
@@ -499,7 +513,7 @@ export default {
      * underlying mutation succeeds, so the thread is a real record of the day.
      */
     postEvent({
-      text, tone = 'green', icon = null, items = [], taskRef = null,
+      text, tone = 'green', icon = null, items = [], taskRef = null, date = this.date,
     }) {
       const ref = taskRef || this.taskRef;
       if (!ref || !text) return Promise.resolve(null);
@@ -507,7 +521,7 @@ export default {
         .mutate({
           mutation: POST_ROUTINE_CHAT_EVENT_MUTATION,
           variables: {
-            date: this.date, taskRef: ref, text, tone, icon, items,
+            date, taskRef: ref, text, tone, icon, items,
           },
         })
         .then(() => {

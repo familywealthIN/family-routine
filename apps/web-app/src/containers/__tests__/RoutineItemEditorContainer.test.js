@@ -19,11 +19,19 @@
  *      template fields, because `RoutineItem:<id>` is shared with every day's
  *      copy of the routine,
  *   6. the points ceiling the pure sheet cannot derive for itself — the day's
- *      100-point budget, with the edited routine's own points added back.
+ *      100-point budget, with the edited routine's own points added back,
+ *   7. making room in a full day: nothing is written while the split is being
+ *      chosen, the others are lowered BEFORE the routine is saved, and a failure
+ *      on the way leaves only the rest to do.
  */
 jest.mock(
   '@routine-notes/ui/organisms/RoutineEditorSheet/RoutineEditorSheet.vue',
   () => ({ __esModule: true, default: { name: 'RoutineEditorSheet', render() {} } }),
+);
+
+jest.mock(
+  '@routine-notes/ui/organisms/RoutinePointsSheet/RoutinePointsSheet.vue',
+  () => ({ __esModule: true, default: { name: 'RoutinePointsSheet', render() {} } }),
 );
 
 const { print } = require('graphql/language/printer');
@@ -61,6 +69,13 @@ const ctx = (over = {}) => ({
   variablesFor: methods.variablesFor,
   // Every open forgets the last routine's suggested steps.
   resetSuggestion: methods.resetSuggestion,
+  // ... and the last routine's plan for taking points from others.
+  resetPoints: methods.resetPoints,
+  takePlannedPoints: methods.takePlannedPoints,
+  siblings: [],
+  pointsGrant: null,
+  pointsTaken: false,
+  saving: false,
   suggestedSteps: null,
   stepsEdited: false,
   suggestTimer: null,
@@ -263,6 +278,164 @@ describe('the points ceiling it hands down', () => {
   });
 });
 
+describe('taking points from other routines', () => {
+  const DAY = [
+    {
+      id: 'lw',
+      name: 'Lunch Walk',
+      description: 'Out.',
+      time: '12:30',
+      points: 60,
+      tags: ['area:health'],
+      notifyMode: 'alarm',
+      steps: [{ id: 's9', name: 'Shoes' }],
+    },
+    {
+      id: 'mp', name: 'Morning Pages', description: '', time: '06:30', points: 40, tags: [], notifyMode: null, steps: [],
+    },
+  ];
+  const MOVED = [
+    {
+      id: 'lw', name: 'Lunch Walk', from: 60, to: 52,
+    },
+    {
+      id: 'mp', name: 'Morning Pages', from: 40, to: 38,
+    },
+  ];
+  /** A real vm, sheets stubbed: the flow is state plus computeds. */
+  const mount = (mutate = () => Promise.resolve({ data: { addRoutineItem: saved({ id: 'new' }) } })) => {
+    const calls = [];
+    const Vue = require('vue'); // eslint-disable-line global-require
+    const Ctor = Vue.extend({ ...Container, render: (h) => h('div') });
+    const vm = new Ctor({ propsData: { siblings: DAY } });
+    vm.$apollo = {
+      mutate: jest.fn((options) => {
+        calls.push(options);
+        return mutate(options);
+      }),
+    };
+    vm.openNew();
+    return { vm, calls };
+  };
+  const fresh = payload({ id: '', name: 'Stretch', points: 1 });
+
+  it('opens the second sheet with what the editor asked for, and writes nothing', () => {
+    const { vm, calls } = mount();
+    vm.openPoints({ points: 10, name: 'Stretch' });
+    expect(vm.pointsSheet).toEqual({
+      open: true, points: 10, name: 'Stretch', payload: null,
+    });
+    expect(vm.room).toBe(0);
+    expect(vm.others).toEqual(DAY);
+    vm.onPointsConfirmed({ points: 10, moved: MOVED });
+    expect(vm.pointsSheet.open).toBe(false);
+    expect(vm.pointsGrant).toEqual({ points: 10, moved: MOVED });
+    expect(calls).toEqual([]);
+  });
+
+  it('counts the planned points as room, and goes on from the plan when it is changed', () => {
+    const { vm } = mount();
+    expect(vm.maxPoints).toBe(0);
+    vm.onPointsConfirmed({ points: 10, moved: MOVED });
+    expect(vm.maxPoints).toBe(10);
+    // The second sheet still counts from the day as it is stored.
+    expect(vm.room).toBe(0);
+    expect(vm.taken).toEqual({ lw: 52, mp: 38 });
+  });
+
+  it('leaves the edited routine out of the ones that give, and adds its points to the room', () => {
+    const { vm } = mount();
+    vm.openEdit(DAY[1]);
+    expect(vm.others).toEqual([DAY[0]]);
+    expect(vm.room).toBe(40);
+  });
+
+  it('lowers the others first, each as a complete routine, then adds the new one', async () => {
+    const { vm, calls } = mount();
+    vm.onPointsConfirmed({ points: 10, moved: MOVED });
+    await vm.save({ ...fresh, points: 10 });
+    expect(calls.map((c) => c.mutation)).toEqual([
+      UPDATE_ROUTINE_ITEM_MUTATION, UPDATE_ROUTINE_ITEM_MUTATION, ADD_ROUTINE_ITEM_MUTATION,
+    ]);
+    expect(calls[0].variables).toEqual({
+      id: 'lw',
+      name: 'Lunch Walk',
+      description: 'Out.',
+      time: '12:30',
+      points: 52,
+      tags: ['area:health'],
+      notifyMode: 'alarm',
+      steps: [{ id: 's9', name: 'Shoes' }],
+    });
+    expect(calls[1].variables).toMatchObject({ id: 'mp', points: 38 });
+    expect(calls[2].variables).toMatchObject({ name: 'Stretch', points: 10 });
+    expect(vm.open).toBe(false);
+    expect(vm.pointsGrant).toBe(null);
+  });
+
+  it('saves straight away when it was opened by Save', async () => {
+    const { vm, calls } = mount();
+    vm.openPoints({ points: 10, name: 'Stretch', payload: fresh });
+    vm.onPointsConfirmed({ points: 10, moved: [MOVED[0]] });
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].variables).toMatchObject({ name: 'Stretch', points: 10 });
+    expect(vm.open).toBe(false);
+  });
+
+  it('does not add the routine when one cannot be lowered, and a retry does only the rest', async () => {
+    let offline = true;
+    const { vm, calls } = mount(({ variables }) => (offline && variables.id === 'mp'
+      ? Promise.reject(new Error('Network error: Failed to fetch'))
+      : Promise.resolve({ data: {} })));
+    vm.onPointsConfirmed({ points: 10, moved: MOVED });
+    await vm.save({ ...fresh, points: 10 });
+    expect(calls).toHaveLength(2);
+    expect(vm.open).toBe(true);
+    expect(vm.errorMessage).toBe('Network error: Failed to fetch. Other routines have already given up points; save again to finish.');
+    expect(vm.pointsGrant.moved).toEqual([MOVED[1]]);
+
+    offline = false;
+    await vm.save({ ...fresh, points: 10 });
+    expect(calls.slice(2).map((c) => c.variables.id)).toEqual(['mp', undefined]);
+    expect(vm.open).toBe(false);
+  });
+
+  it('says so when only the last step fails: the others are lowered already', async () => {
+    const { vm, calls } = mount(({ mutation }) => (mutation === ADD_ROUTINE_ITEM_MUTATION
+      ? Promise.reject(new Error('Request timed out.'))
+      : Promise.resolve({ data: {} })));
+    vm.onPointsConfirmed({ points: 10, moved: MOVED });
+    await vm.save({ ...fresh, points: 10 });
+    expect(vm.errorMessage).toBe('Request timed out. Other routines have already given up points; save again to finish.');
+    await vm.save({ ...fresh, points: 10 });
+    expect(calls).toHaveLength(4);
+    expect(calls[3].mutation).toBe(ADD_ROUTINE_ITEM_MUTATION);
+  });
+
+  it('adds it once however often Save is tapped', async () => {
+    const { vm, calls } = mount();
+    await Promise.all([vm.save(fresh), vm.save(fresh)]);
+    expect(calls).toHaveLength(1);
+    vm.openNew();
+    await vm.save(fresh);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('forgets the plan when the editor is closed or opened again', () => {
+    const { vm, calls } = mount();
+    vm.openPoints({ points: 10, name: 'Stretch' });
+    vm.onPointsConfirmed({ points: 10, moved: MOVED });
+    vm.close();
+    expect(vm.pointsGrant).toBe(null);
+    expect(vm.maxPoints).toBe(0);
+    vm.onPointsConfirmed({ points: 10, moved: MOVED });
+    vm.openEdit(DAY[0]);
+    expect(vm.pointsGrant).toBe(null);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('the linked rows it reads', () => {
   it('finds the agent bound to this routine in the agent store', () => {
     const c = ctx({
@@ -347,7 +520,8 @@ describe('suggested steps for a new routine', () => {
       ...over,
     });
     c.$apollo.query = over.query || jest.fn(() => Promise.resolve({ data: { suggestRoutineSteps: JOGGING } }));
-    ['canSuggest', 'fetchSuggestion', 'resetSuggestion', 'onNameInput', 'onStepsEdited', 'openNew', 'openEdit', 'save']
+    ['canSuggest', 'fetchSuggestion', 'resetSuggestion', 'resetPoints', 'takePlannedPoints',
+      'onNameInput', 'onStepsEdited', 'openNew', 'openEdit', 'save']
       .forEach((name) => { c[name] = methods[name].bind(c); });
     return c;
   };

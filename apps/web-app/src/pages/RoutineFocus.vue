@@ -68,6 +68,7 @@
           variant="phone"
           :placeholder="composerPlaceholder"
           :disabled="chatDisabled"
+          :add-disabled="isPastDay"
           @send="sendChat"
           @focus="onComposerFocus(true)"
           @blur="onComposerBlur"
@@ -223,6 +224,7 @@
                   :variant="shell"
                   :placeholder="composerPlaceholder"
                   :disabled="chatDisabled"
+                  :add-disabled="isPastDay"
                   @send="sendChat"
                   @focus="onComposerFocus(false)"
                   @add-task="openAiSearch"
@@ -422,7 +424,6 @@ import PullToRefresh from '@routine-notes/ui/molecules/PullToRefresh/PullToRefre
 import { FOCUS_NAV, agentStageOf, AGENT_LIVE_STAGES } from '@routine-notes/ui/constants/routineFocus';
 import { MORE_NAV } from '@routine-notes/ui/constants/navigation';
 import { homeTourSteps } from '@routine-notes/ui/constants/homeTour';
-import { ranToday } from '@routine-notes/ui/constants/agents';
 
 import WeekdaySelectorContainer from '../containers/WeekdaySelectorContainer.vue';
 import RoutineChatContainer from '../containers/RoutineChatContainer.vue';
@@ -943,6 +944,10 @@ export default {
     agentStalled() {
       return this.agentStage === 'stalled';
     },
+    /** Today's start or end event was refused or never answered. */
+    agentFailed() {
+      return this.agentStage === 'failed';
+    },
     /** Any of today's routines has an agent mid-run (badge running/listening). */
     anyAgentLiveToday() {
       if (!this.isToday) return false;
@@ -960,15 +965,16 @@ export default {
     },
     miniColor() {
       const stage = agentStageOf(this.agentStage);
-      return (this.agentLive || this.agentStalled) && stage ? stage.color : '#4CAF50';
+      return (this.agentLive || this.agentStalled || this.agentFailed) && stage ? stage.color : '#4CAF50';
     },
     miniGlyph() {
       const stage = agentStageOf(this.agentStage);
-      return (this.agentLive || this.agentStalled) && stage ? stage.glyph : 'check';
+      return (this.agentLive || this.agentStalled || this.agentFailed) && stage ? stage.glyph : 'check';
     },
     miniTitle() {
       if (this.agentLive) return 'Agent working';
       if (this.agentStalled) return 'Agent run stalled — tap to retry or cancel it';
+      if (this.agentFailed) return 'Agent run failed — tap to try again';
       if (this.agentFinished) return 'View agent result';
       return 'Ticked';
     },
@@ -1230,12 +1236,14 @@ export default {
         period: this.period,
         checklistOpen: this.checklistOpen,
         agentStage: this.agentStage,
+        agentName: (this.chatAgent && this.chatAgent.name) || '',
         variant: this.shell,
         showResultLink: this.agentFinished,
         cascade: this.cascade,
         loading: this.showGoalsSkeleton,
         flying: !!this.fly,
         skipped: this.isSkippedDay,
+        canAdd: !this.isPastDay,
       };
     },
     cardHandlers() {
@@ -1248,6 +1256,7 @@ export default {
         'toggle-checklist': this.toggleChecklist,
         'back-to-now': this.backToNow,
         'open-result': this.openAgentResult,
+        'retry-agent': this.retryAgent,
         'open-transcript': this.openTranscript,
       };
     },
@@ -1488,6 +1497,7 @@ export default {
     // An agent's status moving (start sent, listening, finished, failed) is the
     // moment its contribution / reward may have landed on the goal item.
     eventBus.$on(EVENTS.AGENT_STATUS_CHANGED, this.onAgentStatusChanged);
+    eventBus.$on(EVENTS.AGENT_EVENT_SETTLED, this.onAgentEventSettled);
     // The points chip lives in this page's own top bar now, so this page owns
     // re-reading it. Earnings are settled server-side, so a tick changes the
     // balance without the mutation ever returning it.
@@ -1512,6 +1522,7 @@ export default {
     eventBus.$off(EVENTS.TASK_CREATED, this.refetchGoals);
     eventBus.$off(EVENTS.GOALS_SAVED, this.refetchGoals);
     eventBus.$off(EVENTS.AGENT_STATUS_CHANGED, this.onAgentStatusChanged);
+    eventBus.$off(EVENTS.AGENT_EVENT_SETTLED, this.onAgentEventSettled);
     eventBus.$off(EVENTS.ROUTINE_TICKED, this.refetchXpBalance);
     eventBus.$off(EVENTS.XP_REDEEMED, this.refetchXpBalance);
     this.stopIntelligentRefresh();
@@ -1559,9 +1570,13 @@ export default {
     onShellNavigate(key, item) {
       this.goTo(item && item.route);
     },
+    /**
+     * Another day opens on the routine in view, so what was left open on it is
+     * a tap away. Today follows the clock again.
+     */
     handleDateSelected(newDate) {
+      this.focusRoutineId = newDate === this.todayDate ? '' : this.resolvedFocusId;
       this.date = newDate;
-      this.focusRoutineId = '';
       this.period = 'day';
     },
     toggleChecklist() {
@@ -1588,8 +1603,12 @@ export default {
      * "Add task" opens the AI search modal (App.vue mounts it; the event bus
      * reaches it). Goals and Year Goals add with the goal-item create sheet;
      * Home keeps the modal for its AI-enhanced task creation.
+     *
+     * The modal files a task under today or later, so a day that is over must
+     * not open it: the task would land on a different day than the one in view.
      */
     openAiSearch() {
+      if (this.isPastDay) return;
       // Preselect the routine being VIEWED, not the one the clock says is
       // current — otherwise a task added from another routine's card is
       // silently filed under the current routine.
@@ -1887,6 +1906,21 @@ export default {
       clearTimeout(this.composerBlurTimer);
       this.composerBlurTimer = setTimeout(() => { this.composerFocused = false; }, 200);
     },
+    /**
+     * The routine's coach card, once the server has the tick. The routine and
+     * its window are named here because the deck may have been swiped on, and
+     * the card belongs to the routine that was ticked.
+     */
+    askForInsight(task, date) {
+      const { chat } = this.$refs;
+      if (!chat) return;
+      const index = this.rows.findIndex((row) => row.id === task.id);
+      chat.requestInsight({
+        routine: this.rows[index] || task,
+        date,
+        endTime: focusWindow(this.rows, index, this.now, { isToday: this.isToday }).endTime,
+      });
+    },
     postChatEvent(payload) {
       if (this.$refs.chat) this.$refs.chat.postEvent(payload);
     },
@@ -1940,8 +1974,8 @@ export default {
      * NOT an untick: `tickRoutineItem` refuses to act on an already-ticked task
      * and the XP ledger settles a day's stimuli once, so reverting a tick here
      * would credit points the server has already banked. The gesture instead
-     * does the useful thing — opens the agent's result when there is one — and
-     * says why otherwise.
+     * does the useful thing — opens the agent's result when there is one, tries
+     * a failed run again — and says why otherwise.
      */
     onMiniClick() {
       if (this.agentLive) return;
@@ -1949,6 +1983,10 @@ export default {
       // way through to them from the badge that shows the stall.
       if (this.agentStalled) {
         this.goTo('/agents');
+        return;
+      }
+      if (this.agentFailed) {
+        this.retryAgent();
         return;
       }
       if (this.agentFinished) {
@@ -2057,6 +2095,7 @@ export default {
       };
 
       this.measureFly(task);
+      const { date } = this;
       const tickedAt = Date.now();
       // Copied before the optimistic write lands: the pill names what the tick
       // credited, which is this against the stimuli the mutation returns.
@@ -2182,6 +2221,7 @@ export default {
             agentImplicit,
             credited: earnedDeltas(stimuliBefore, saved && saved.stimuli),
           });
+          this.askForInsight(task, date);
         })
         .catch(() => {
           // Apollo rolls the optimistic write back; drop the guard too, or it
@@ -2315,17 +2355,9 @@ export default {
         duration: 3000,
       });
 
-      if (fireAgent) {
-        this.fireAgentWhenReady(task.id, { implicit: agentImplicit });
-        if (this.$agent.getByTaskRef(task.id)) {
-          this.postChatEvent({
-            text: 'Agent started',
-            tone: 'blue',
-            icon: 'smart_toy',
-            taskRef: task.id,
-          });
-        }
-      }
+      // The thread hears about it from `onAgentEventSettled`, once the start
+      // event was answered.
+      if (fireAgent) this.fireAgentWhenReady(task.id, { implicit: agentImplicit });
     },
 
     /** Spend points to rescue a passed routine. Ported from redeemClick. */
@@ -2357,6 +2389,7 @@ export default {
       pendingMutations.add(pendingKey);
 
       const redeemedAt = Date.now();
+      const { date } = this;
       this.measureFly(task);
       // Optimistic response only when both routine and balance are cached —
       // the shape must match the mutation's selection set field-for-field.
@@ -2433,6 +2466,7 @@ export default {
             icon: 'diamond',
             taskRef: task.id,
           });
+          this.askForInsight(task, date);
 
           if (fireAgent) this.fireAgentWhenReady(task.id, { implicit: agentImplicit });
 
@@ -2597,7 +2631,7 @@ export default {
         clearStatus: (ref) => this.$agent.clearLocalStatus(ref),
         fire: ({ goalId }) => this.$agent.fireStartEventIfPresent({
           taskRef, goalId, goalDate: this.date, goalPeriod: 'day', implicit,
-        }).catch(() => {}),
+        }).catch(() => null),
         notify: ({ title, text }) => this.$notify({
           title, text, group: 'notify', type: 'warning', duration: 4000,
         }),
@@ -2705,17 +2739,21 @@ export default {
         this.maybeFireAgentEndEvent(taskRef);
         return null;
       }
-      this.postChatEvent({
-        text: (status || ranToday(agent)) ? 'Agent started again' : 'Agent started',
-        tone: 'blue',
-        icon: 'smart_toy',
-        taskRef,
-      });
       return Promise.resolve(this.fireAgentWhenReady(taskRef, { implicit: false }))
-        .then(() => {
+        .then((outcome) => {
+          if (outcome === 'failed') return;
           // Only a start that opened a run has an end event to send.
           if (this.$agent.canFireEndEvent(taskRef)) this.maybeFireAgentEndEvent(taskRef);
         });
+    },
+    /**
+     * "Try again" on a failed run, from the card's line or the badge: the same
+     * new run the chat's "Run the agent again" opens.
+     */
+    retryAgent() {
+      const row = this.focusRow;
+      if (!row) return;
+      this.runAgentFromChat({ taskRef: row.id, date: this.date });
     },
 
     // =====================================================================
@@ -3071,6 +3109,35 @@ export default {
       const status = payload && payload.status;
       if (!this.isToday || status === 'running' || status === 'waiting') return;
       this.refetchGoals();
+    },
+
+    /**
+     * The thread's lasting line about a run, written once its event was
+     * answered: a pill posted when the event went out stayed on screen however
+     * the start ended. Runs only ever belong to today, whichever day is shown
+     * by the time a slow webhook answers. A failed run nobody asked for stays
+     * silent, as the store keeps it.
+     */
+    onAgentEventSettled({
+      taskRef, name, phase, ok, implicit, again,
+    }) {
+      if (ok && phase === 'start') {
+        this.postChatEvent({
+          text: again ? 'Agent started again' : 'Agent started',
+          tone: 'blue',
+          icon: 'smart_toy',
+          taskRef,
+          date: this.todayDate,
+        });
+      } else if (!ok && !implicit) {
+        this.postChatEvent({
+          text: `${name} did not ${phase === 'start' ? 'start' : 'finish'}`,
+          tone: 'orange',
+          icon: 'error_outline',
+          taskRef,
+          date: this.todayDate,
+        });
+      }
     },
 
     notifyGeneric() {

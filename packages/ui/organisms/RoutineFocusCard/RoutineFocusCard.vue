@@ -143,8 +143,19 @@
 
         <!-- The stimulus pill + "06:00 – 06:30 · Ticked →" line was removed at
              the owner's request (the status row already says all of it); only
-             the agent's "View result" link is left, and only when there is one. -->
-        <div v-if="showResultLink" class="rn-focus-card__meta">
+             the agent's "View result" link is left, and only when there is one.
+             A failed run has no result to open, so the line says that instead. -->
+        <div v-if="agentFailed" class="rn-focus-card__meta" data-testid="focus-card-agent-failed">
+          <i class="rn-mi rn-focus-card__failed-icon">error_outline</i>
+          <span class="rn-focus-card__failed">{{ agentName || 'Agent' }} failed</span>
+          <button
+            type="button"
+            class="rn-focus-card__retry"
+            data-testid="focus-card-agent-retry"
+            @click.stop="$emit('retry-agent')"
+          >Try again</button>
+        </div>
+        <div v-else-if="showResultLink" class="rn-focus-card__meta">
           <span
             class="rn-focus-card__result"
             data-testid="focus-card-result-link"
@@ -224,7 +235,15 @@
                 {{ item.subDone }}/{{ item.subTotal }} subtasks
               </span>
             </div>
-            <div class="rn-focus-card__add" data-testid="add-task-row" @click="$emit('add-task')">
+            <!-- Greyed on a day that is over, the way Goals greys its add rows. -->
+            <div
+              class="rn-focus-card__add"
+              :class="{ 'rn-focus-card__add--disabled': !canAdd }"
+              :aria-disabled="canAdd ? null : 'true'"
+              :title="canAdd ? null : 'This day is over'"
+              data-testid="add-task-row"
+              @click="onAddTask"
+            >
               <i class="rn-mi rn-focus-card__add-icon">add_circle_outline</i>Add task
             </div>
           </template>
@@ -300,6 +319,8 @@ export default {
     checklistOpen: { type: Boolean, default: true },
     /** none | waiting | running | listening | firing | finished | failed */
     agentStage: { type: String, default: 'none' },
+    /** The routine's agent by name, for the line that says its run failed. */
+    agentName: { type: String, default: '' },
     /** phone | tablet | desktop */
     variant: { type: String, default: 'phone' },
     /** Today's routines are paused — a tick will not count. */
@@ -308,6 +329,8 @@ export default {
     /** Week/month/year cascade payload — see RoutineCascadePanel. */
     cascade: { type: Object, default: null },
     loading: { type: Boolean, default: false },
+    /** False on a day that is over: nothing can be added to its checklist. */
+    canAdd: { type: Boolean, default: true },
     /**
      * Phone only: while the tick ghost is in flight the card's ring and title
      * are already hidden, so the flight is the only thing moving.
@@ -343,9 +366,21 @@ export default {
     agentStalledStage() {
       return this.agentStage === 'stalled' ? agentStageOf('stalled') : null;
     },
-    /** The stage that paints the button: the live one, else a stall. */
+    /** A start or end event of today's run was refused or never answered. */
+    agentFailed() {
+      return this.agentStage === 'failed';
+    },
+    /**
+     * A failure owns the button like a stall does, but only once the routine is
+     * ticked: before that the button is how the routine gets ticked, and the
+     * line below the ring reports the agent.
+     */
+    agentFailedStage() {
+      return this.agentFailed && this.routine.ticked ? agentStageOf('failed') : null;
+    },
+    /** The stage that paints the button: the live one, else a stall or failure. */
     buttonStage() {
-      return this.agentRing || this.agentStalledStage;
+      return this.agentRing || this.agentStalledStage || this.agentFailedStage;
     },
     breatheOne() {
       if (!this.agentRing) return 'none';
@@ -471,6 +506,7 @@ export default {
     tickTitle() {
       if (this.agentLive) return 'Agent working…';
       if (this.agentStalledStage) return 'Agent run stalled — retry or cancel it on Agents';
+      if (this.agentFailedStage) return 'Agent run failed — tap to try again';
       if (this.routine.ticked) return 'Ticked · tap to undo';
       if (this.routine.redeemable) return 'Redeem with points';
       return 'Tick routine';
@@ -533,6 +569,9 @@ export default {
   methods: {
     isMissed(item) {
       return isMissed(item);
+    },
+    onAddTask() {
+      if (this.canAdd) this.$emit('add-task');
     },
     /**
      * The CHECKLIST header toggles the accordion. Collapsing removes the rows
@@ -864,8 +903,48 @@ export default {
   cursor: pointer;
 }
 
+.rn-focus-card__failed-icon {
+  font-size: 16px;
+  color: #d32f2f;
+  flex-shrink: 0;
+}
+
+.rn-focus-card__failed {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #d32f2f;
+}
+
+.rn-focus-card__retry {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #288bd5;
+  cursor: pointer;
+}
+
+/* The word is small; a finger still needs its 40px. */
+.rn-focus-card__retry::after {
+  content: '';
+  position: absolute;
+  inset: -13px -10px;
+}
+
 .rn-focus-card--tablet .rn-focus-card__result,
-.rn-focus-card--desktop .rn-focus-card__result {
+.rn-focus-card--desktop .rn-focus-card__result,
+.rn-focus-card--tablet .rn-focus-card__failed,
+.rn-focus-card--desktop .rn-focus-card__failed,
+.rn-focus-card--tablet .rn-focus-card__retry,
+.rn-focus-card--desktop .rn-focus-card__retry {
   font-size: 13px;
 }
 
@@ -1017,6 +1096,11 @@ export default {
   font-weight: 600;
   color: #288bd5;
   cursor: pointer;
+}
+
+.rn-focus-card__add--disabled {
+  color: rgba(0, 0, 0, .38);
+  cursor: default;
 }
 
 .rn-focus-card__add-icon {

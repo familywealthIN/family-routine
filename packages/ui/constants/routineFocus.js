@@ -70,7 +70,7 @@ export const AGENT_STAGES = {
     glyph: 'check', color: '#43a047', ringMs: 0, breathe: false,
   },
   failed: {
-    glyph: '', color: '#e53935', ringMs: 0, breathe: false,
+    glyph: 'priority_high', color: '#e53935', ringMs: 0, breathe: false,
   },
   // D-13: a run whose end event was due and never completed. Deliberately NOT
   // a live stage — it must stop breathing and stop reading `hearing`, which is

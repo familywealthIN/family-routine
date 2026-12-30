@@ -62,6 +62,60 @@ describe('WeekdaySelector — day selection still works', () => {
   });
 });
 
+// Beta, 29 Dec 2026: on a Sunday the strip showed only the new week, so
+// Saturday's open task and last week's goal could not be reached from Home.
+describe('WeekdaySelector — other weeks', () => {
+  const SATURDAY = '26-12-2026';
+  const SUNDAY = '27-12-2026';
+  const TUESDAY = '29-12-2026';
+  const step = (el, name) => el.querySelector(`[data-testid="week-${name}"]`);
+  const at = (selectedDate, todayDate) => render({ selectedDate, todayDate });
+
+  it('goes back to the last day of the week before', () => {
+    const { el, events } = at(SUNDAY, SUNDAY);
+    step(el, 'earlier').click();
+    expect(events['date-selected']).toEqual([SATURDAY]);
+  });
+
+  it('comes back to today once today’s week is reached', () => {
+    const { el, events } = at(SATURDAY, TUESDAY);
+    step(el, 'later').click();
+    expect(events['date-selected']).toEqual([TUESDAY]);
+  });
+
+  it('goes forward to the first day of a week that is over', () => {
+    const { el, events } = at('12-12-2026', TUESDAY);
+    step(el, 'later').click();
+    expect(events['date-selected']).toEqual(['13-12-2026']);
+  });
+
+  it('has no later week than today’s', () => {
+    const { el, events } = at(SUNDAY, TUESDAY);
+    expect(step(el, 'later').disabled).toBe(true);
+    step(el, 'later').click();
+    expect(events['date-selected']).toEqual([]);
+    expect(step(el, 'earlier').disabled).toBe(false);
+  });
+
+  it('follows the date across the turn of a week and of a year', async () => {
+    const holder = new Vue({
+      data: { selectedDate: SATURDAY },
+      render(h) {
+        return h(WeekdaySelector, { props: { selectedDate: this.selectedDate, todayDate: TUESDAY } });
+      },
+    }).$mount();
+    const strip = holder.$children[0];
+    holder.selectedDate = SUNDAY;
+    await Vue.nextTick();
+    expect(strip.weekDays.map((d) => d.fullDate)[0]).toBe(SUNDAY);
+    expect(strip.weekDays.find((d) => d.isActive).fullDate).toBe(SUNDAY);
+    holder.selectedDate = '02-01-2027';
+    await Vue.nextTick();
+    expect(strip.weekDays[0].fullDate).toBe(SUNDAY);
+    expect(strip.weekDays.find((d) => d.isActive).fullDate).toBe('02-01-2027');
+  });
+});
+
 describe('WeekdaySelector — long press arms at 520ms', () => {
   it('does not fire a moment early', () => {
     const { el, events } = render();

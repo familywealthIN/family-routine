@@ -1,5 +1,14 @@
 <template>
   <div class="weekday-selector" :class="{ 'weekday-selector--compact': isCompact }">
+    <button
+      type="button"
+      class="week-step"
+      aria-label="Earlier week"
+      title="Earlier week"
+      data-testid="week-earlier"
+      :disabled="isLoading"
+      @click="stepWeek(-1)"
+    ><i class="rn-mi">chevron_left</i></button>
     <div
       v-for="(weekDay, i) in weekDays"
       :key="weekDay.day"
@@ -71,6 +80,15 @@
         </div>
       </div>
     </div>
+    <button
+      type="button"
+      class="week-step"
+      aria-label="Later week"
+      title="Later week"
+      data-testid="week-later"
+      :disabled="isLoading || !hasLaterWeek"
+      @click="stepWeek(1)"
+    ><i class="rn-mi">chevron_right</i></button>
   </div>
 </template>
 
@@ -176,6 +194,10 @@ export default {
       if (!this.ringSize) return {};
       return { width: `${this.ringSize}px`, height: `${this.ringSize}px` };
     },
+    /** The strip browses back from today's week; there is nothing after it yet. */
+    hasLaterWeek() {
+      return this.weekStartOf(this.selectedDate).isBefore(this.weekStartOf(this.todayDate));
+    },
     cellStyle() {
       if (!this.isCompact) return {};
       return { flex: '0 0 auto', width: `${this.ringSize + CELL_SURROUND}px` };
@@ -189,12 +211,11 @@ export default {
           this.weekDays = this.buildWeekdays();
           return;
         }
-        const newMoment = moment(newDate, 'DD-MM-YYYY');
-        const oldMoment = moment(oldDate, 'DD-MM-YYYY');
-
-        if (newMoment.isoWeek() === oldMoment.isoWeek() && newMoment.year() === oldMoment.year()) {
+        // By the strip's own week, Sunday to Saturday. ISO weeks start on Monday,
+        // so they kept a Saturday's strip on screen for the Sunday after it.
+        if (this.weekStartOf(newDate).isSame(this.weekStartOf(oldDate), 'day')) {
           // Same week — only toggle active flag (optimistic, no rebuild)
-          const selectedWeekday = newMoment.weekday();
+          const selectedWeekday = moment(newDate, 'DD-MM-YYYY').weekday();
           this.weekDays = this.weekDays.map((day, i) => ({
             ...day,
             isActive: selectedWeekday === i,
@@ -208,6 +229,25 @@ export default {
     },
   },
   methods: {
+    /** The Sunday a day's strip starts on; no date means the real today. */
+    weekStartOf(date) {
+      return (date ? moment(date, 'DD-MM-YYYY') : moment()).startOf('week');
+    },
+    /**
+     * Open the week before or after. It lands on that week's day nearest to
+     * where the user was: Saturday going back, Sunday going forward, and today
+     * once its week is reached. So on a Sunday, yesterday's open task and last
+     * week's goal are one tap away.
+     */
+    stepWeek(direction) {
+      if (this.isLoading || (direction > 0 && !this.hasLaterWeek)) return;
+      const start = this.weekStartOf(this.selectedDate).add(direction, 'weeks');
+      const today = this.todayDate ? moment(this.todayDate, 'DD-MM-YYYY') : moment();
+      let day = start;
+      if (direction < 0) day = start.clone().add(6, 'days');
+      else if (start.isSame(this.weekStartOf(this.todayDate), 'day')) day = today;
+      this.$emit('date-selected', day.format('DD-MM-YYYY'));
+    },
     buildWeekdays() {
       const weekDays = [];
       const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -334,6 +374,43 @@ export default {
 
 .day-column:hover {
   background-color: rgba(0, 0, 0, 0.04);
+}
+
+.week-step {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+/* The full height of the strip answers, not just the arrow. */
+.week-step::after {
+  content: '';
+  position: absolute;
+  inset: -14px -4px;
+}
+
+.week-step .rn-mi {
+  font-size: 20px;
+}
+
+.week-step:hover {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.week-step:disabled {
+  background: none;
+  color: rgba(0, 0, 0, 0.16);
+  cursor: default;
 }
 
 .day-column.active {

@@ -81,7 +81,8 @@ export function pollForValue(read, {
  * @param {boolean}  [deps.implicit]   true when the user ticked rather than
  *                                     pressing Start Agent
  * @param {Object}   [deps.pollOptions] forwarded to pollForValue
- * @returns {Promise<'no-agent'|'fired'|'timeout'>} what happened, for tests
+ * @returns {Promise<'no-agent'|'fired'|'failed'|'timeout'>} what happened;
+ *   'failed' when the start event went out and was not accepted
  */
 export async function startAgentWhenReady({
   taskRef,
@@ -128,8 +129,9 @@ export async function startAgentWhenReady({
     }
   }
 
-  if (fire) await fire({ goalId, implicit });
-  return 'fired';
+  const result = fire ? await fire({ goalId, implicit }) : undefined;
+  // The store answers `null` for an event that never got through.
+  return result === null || (result && result.ok === false) ? 'failed' : 'fired';
 }
 
 export default startAgentWhenReady;

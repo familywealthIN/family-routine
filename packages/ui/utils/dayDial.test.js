@@ -32,6 +32,7 @@ const {
   countLabel,
   currentIndex,
   durationLabel,
+  freeablePoints,
   fromMinutes,
   gapMidpoint,
   maxPointsFor,
@@ -42,6 +43,7 @@ const {
   sortByTime,
   stepTime,
   stepsLabel,
+  takePoints,
   toMinutes,
   totalPoints,
   untilCaption,
@@ -482,6 +484,39 @@ describe('the ceiling one routine\'s points stepper stops at', () => {
     // The day is spent, yet editing `b` can still save 45 back.
     expect(maxPointsFor(full)).toBe(0);
     expect(maxPointsFor(full, 'b')).toBe(45);
+  });
+});
+
+describe('making room in a full day', () => {
+  const FULL = [
+    item('a', '07:00', { points: 50 }),
+    item('b', '12:00', { points: 30 }),
+    item('c', '19:00', { points: 20 }),
+  ];
+  const sum = (kept) => FULL.reduce((total, r) => total + (r.id in kept ? kept[r.id] : r.points), 0);
+
+  it('counts what the others can give, each keeping its last point', () => {
+    expect(freeablePoints(FULL)).toBe(97);
+    expect(freeablePoints(FULL, 'a')).toBe(48);
+    expect(freeablePoints([item('x', '07:00', { points: 1 }), item('y', '08:00', { points: 0 }), null])).toBe(0);
+    expect(freeablePoints(null)).toBe(0);
+  });
+
+  it('takes from the routines worth the most, and names only those it lowers', () => {
+    expect(takePoints(FULL, 10)).toEqual({ a: 40 });
+    // Past 20 the biggest two are level, so they give in turns.
+    expect(takePoints(FULL, 30)).toEqual({ a: 25, b: 25 });
+    expect(sum(takePoints(FULL, 37))).toBe(63);
+  });
+
+  it('never takes a routine\'s last point, however much is asked', () => {
+    expect(takePoints(FULL, 500)).toEqual({ a: 1, b: 1, c: 1 });
+  });
+
+  it('takes nothing when there is room already', () => {
+    expect(takePoints(FULL, 0)).toEqual({});
+    expect(takePoints(FULL, -5)).toEqual({});
+    expect(takePoints(null, 5)).toEqual({});
   });
 });
 

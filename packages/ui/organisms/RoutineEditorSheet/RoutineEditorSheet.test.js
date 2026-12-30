@@ -294,6 +294,144 @@ describe('the day\'s points budget', () => {
     });
   });
 
+  /**
+   * A full day used to be a dead end: lowering another routine meant leaving
+   * the editor and losing the draft. Now the refusal carries the way out, and
+   * the answer comes back into the same draft.
+   */
+  describe('making room by taking points from other routines', () => {
+    const OTHERS = [
+      { id: 'mp', time: '06:30', points: 40 },
+      { id: 'lw', time: '12:30', points: 60 },
+    ];
+    const full = (over = {}) => {
+      const made = render({ maxPoints: 0, siblings: OTHERS, ...over });
+      const asked = [];
+      const saved = [];
+      made.sheet.$on('make-room', (event) => asked.push(event));
+      made.sheet.$on('save', (event) => saved.push(event));
+      return { ...made, asked, saved };
+    };
+
+    it('offers it under the refusal, asking for the usual starting points', async () => {
+      const { el, asked } = full();
+      type(q(el, 'editor-name'), ' Evening Stretch ');
+      await tick();
+      click(q(el, 'editor-make-room'));
+      expect(asked).toEqual([{ points: 10, name: 'Evening Stretch' }]);
+    });
+
+    it('asks for one more when the + stopped', async () => {
+      const { el, asked } = full({ routine: { ...ROUTINE, points: 12 }, maxPoints: 12 });
+      expect(q(el, 'editor-make-room')).toBe(null);
+      click(q(el, 'editor-points-up'));
+      await tick();
+      click(q(el, 'editor-make-room'));
+      expect(asked).toEqual([{ points: 13, name: 'Start Work' }]);
+    });
+
+    it('goes there from Save too, with the whole routine to save afterwards', async () => {
+      const { el, asked, saved } = full();
+      type(q(el, 'editor-name'), 'Evening Stretch');
+      await tick();
+      click(q(el, 'editor-save'));
+      await tick();
+      expect(saved).toEqual([]);
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toMatchObject({
+        points: 10,
+        name: 'Evening Stretch',
+        payload: {
+          id: '', name: 'Evening Stretch', time: '19:30', steps: [], tags: [],
+        },
+      });
+    });
+
+    it('does not cover up another problem', async () => {
+      const { el, asked } = full();
+      click(q(el, 'editor-save'));
+      await tick();
+      expect(text(q(el, 'editor-problem'))).toBe('Name is required');
+      expect(q(el, 'editor-make-room')).toBe(null);
+      expect(asked).toEqual([]);
+    });
+
+    it('offers nothing when the others have nothing left to give', () => {
+      const { el } = full({ siblings: [{ id: 'mp', time: '06:30', points: 1 }] });
+      expect(q(el, 'editor-problem')).not.toBe(null);
+      expect(q(el, 'editor-make-room')).toBe(null);
+    });
+
+    it('offers nothing at the per-routine 50, which no other routine can lift', async () => {
+      const { el } = full({ routine: { ...ROUTINE, points: 50 }, maxPoints: 50 });
+      click(q(el, 'editor-points-up'));
+      await tick();
+      expect(q(el, 'editor-make-room')).toBe(null);
+    });
+
+    describe('once points were found', () => {
+      const grant = {
+        points: 10,
+        moved: [{
+          id: 'lw', name: 'Lunch Walk', from: 60, to: 50,
+        }],
+      };
+      const granted = async (moved = grant.moved) => {
+        const vm = new Vue({
+          data: { pointsGrant: null, maxPoints: 0 },
+          render(h) {
+            return h(RoutineEditorSheet, {
+              props: {
+                open: true, siblings: OTHERS, maxPoints: this.maxPoints, pointsGrant: this.pointsGrant,
+              },
+            });
+          },
+        }).$mount();
+        type(q(vm.$el, 'editor-name'), 'Evening Stretch');
+        await tick();
+        vm.maxPoints = 10;
+        vm.pointsGrant = { ...grant, moved };
+        await tick();
+        await tick();
+        return { el: vm.$el, sheet: vm.$children[0] };
+      };
+
+      it('takes them, keeps the draft and drops the refusal', async () => {
+        const { el, sheet } = await granted();
+        expect(text(q(el, 'editor-points'))).toBe('diamond10');
+        expect(sheet.draft.name).toBe('Evening Stretch');
+        expect(q(el, 'editor-problem')).toBe(null);
+        const saved = [];
+        sheet.$on('save', (event) => saved.push(event));
+        click(q(el, 'editor-save'));
+        expect(saved[0]).toMatchObject({ name: 'Evening Stretch', points: 10 });
+      });
+
+      it('says where they come from, and lets the split be changed', async () => {
+        const { el, sheet } = await granted();
+        expect(text(q(el, 'editor-points-moved'))).toBe('Takes 10 points from Lunch Walk when you save Change');
+        const asked = [];
+        sheet.$on('make-room', (event) => asked.push(event));
+        click(q(el, 'editor-points-change'));
+        expect(asked).toEqual([{ points: 10, name: 'Evening Stretch' }]);
+      });
+
+      it('names two or three routines, and counts the rest', async () => {
+        const move = (name, by) => ({
+          id: name, name, from: 10, to: 10 - by,
+        });
+        const label = async (moved) => text((await granted(moved)).el.querySelector('.rn-red__moved-text'));
+        expect(await label([move('Lunch', 1)])).toBe('Takes 1 point from Lunch when you save');
+        expect(await label([move('Lunch', 3), move('Gym', 2)]))
+          .toBe('Takes 5 points from Lunch and Gym when you save');
+        expect(await label([move('Lunch', 1), move('Gym', 1), move('Read', 1)]))
+          .toBe('Takes 3 points from Lunch, Gym and Read when you save');
+        expect(await label([move('Lunch', 1), move('Gym', 1), move('Read', 1), move('Walk', 1)]))
+          .toBe('Takes 4 points from Lunch, Gym and 2 more when you save');
+      });
+    });
+  });
+
   // E2E BUG-6: with 1 point left a new routine opened at 10, so the first Save
   // was always refused and the user had to press − nine times.
   describe('a new routine\'s starting points', () => {

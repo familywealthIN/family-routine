@@ -129,8 +129,8 @@ describe('StatusRing — content', () => {
     expect(el.querySelector('.rn-status__glyph').textContent).toBe('hearing');
   });
 
-  it('renders no glyph for a stage that has none (failed)', () => {
-    expect(render({ stage: 'failed' }).el.querySelector('.rn-status__glyph')).toBeNull();
+  it('renders no glyph without a stage', () => {
+    expect(render({ stage: '' }).el.querySelector('.rn-status__glyph')).toBeNull();
   });
 
   it('takes a glyph override', () => {

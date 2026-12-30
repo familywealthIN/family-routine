@@ -11,6 +11,7 @@ export default {
     defaultTime: { control: 'text' },
     siblings: { control: 'object' },
     maxPoints: { control: 'number' },
+    pointsGrant: { control: 'object' },
     tagUniverse: { control: 'object' },
     tagUsage: { control: 'object' },
     agent: { control: 'object' },
@@ -22,7 +23,7 @@ export default {
 const Template = (args, { argTypes }) => ({
   props: Object.keys(argTypes),
   components: { RoutineEditorSheet },
-  template: '<RoutineEditorSheet v-bind="$props" @close="onEvent(\'close\')" @save="onEvent(\'save\', $event)" @delete="onEvent(\'delete\', $event)" @manage-agent="onEvent(\'manage-agent\')" @open-goal="onEvent(\'open-goal\', $event)" />',
+  template: '<RoutineEditorSheet v-bind="$props" @close="onEvent(\'close\')" @save="onEvent(\'save\', $event)" @delete="onEvent(\'delete\', $event)" @make-room="onEvent(\'make-room\', $event)" @manage-agent="onEvent(\'manage-agent\')" @open-goal="onEvent(\'open-goal\', $event)" />',
   methods: {
     onEvent(name, payload) {
       console.log(name, payload);
@@ -31,12 +32,12 @@ const Template = (args, { argTypes }) => ({
 });
 
 const siblings = [
-  { id: 'wake', time: '05:30' },
-  { id: 'jog', time: '07:15' },
-  { id: 'office', time: '08:30' },
-  { id: 'deep', time: '09:00' },
-  { id: 'workout', time: '19:30' },
-  { id: 'family', time: '21:00' },
+  { id: 'wake', time: '05:30', points: 10 },
+  { id: 'jog', time: '07:15', points: 15 },
+  { id: 'office', time: '08:30', points: 10 },
+  { id: 'deep', time: '09:00', points: 30 },
+  { id: 'workout', time: '19:30', points: 20 },
+  { id: 'family', time: '21:00', points: 15 },
 ];
 
 const tagUniverse = ['area:health', 'area:health:fitness', 'area:work', 'project:website'];
@@ -117,4 +118,28 @@ BudgetSpent.args = {
   tagUniverse,
   tagUsage,
   errorMessage: '',
+};
+
+export const PointsFromOthers = Template.bind({});
+PointsFromOthers.args = {
+  open: true,
+  shell: 'phone',
+  routine: {
+    id: 'stretch', name: 'Evening Stretch', description: '', time: '22:00', points: 10, tags: [], notifyMode: 'notify', steps: [],
+  },
+  siblings,
+  maxPoints: 10,
+  pointsGrant: {
+    points: 10,
+    moved: [
+      {
+        id: 'deep', name: 'Deep Work', from: 30, to: 22,
+      },
+      {
+        id: 'workout', name: 'Workout', from: 20, to: 18,
+      },
+    ],
+  },
+  tagUniverse,
+  tagUsage,
 };

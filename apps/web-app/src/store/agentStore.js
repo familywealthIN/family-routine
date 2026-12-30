@@ -286,6 +286,36 @@ const setResult = (taskRef, result) => {
   Vue.set(state.lastResultByRoutineId, taskRef, result);
 };
 
+/** Why an event failed, in words: the webhook's answer, or that there was none. */
+const failureReason = (phase, result) => {
+  const status = result && result.status;
+  return status
+    ? `The ${phase} event answered ${status}.`
+    : `The ${phase} event could not be reached.`;
+};
+
+/**
+ * Say how a start or end event ended. Whoever pressed the button, the outcome
+ * is only known here, so this is the one place that reports it: a page that
+ * logs runs listens to the event, and a run the user started and that failed
+ * gets a toast on whichever screen they are on. An implicit run stays silent.
+ */
+const settleEvent = (vm, {
+  taskRef, agent, phase, ok, visible, again = false, result = null,
+}) => {
+  eventBus.$emit(EVENTS.AGENT_EVENT_SETTLED, {
+    taskRef, name: agent.name || 'Agent', phase, ok, implicit: !visible, again,
+  });
+  if (ok || !visible || !vm || !vm.$notify) return;
+  vm.$notify({
+    title: `${agent.name || 'Agent'} did not ${phase === 'start' ? 'start' : 'finish'}`,
+    text: `${failureReason(phase, result)} Tap Try again on the routine.`,
+    group: 'notify',
+    type: 'error',
+    duration: 6000,
+  });
+};
+
 // Status to persist to the agent doc. Implicit (silent) failures never write a
 // "failed" state — the user didn't start the agent — but the failure count
 // still increments for diagnostics.
@@ -576,6 +606,8 @@ const actions = {
     // is what marks the task "visible" — persisted, so it survives reload.
     const visible = !implicit;
     const hasEnd = !!(agent.endEvent && agent.endEvent.value);
+    // Read before the run is opened below, which stamps today on the agent.
+    const again = ranToday(agent);
     if (visible) {
       // If this start dies mid-flight, a reopen should land on 'listening'
       // (start fired, waiting for the end trigger) or 'finished' if there is
@@ -617,17 +649,26 @@ const actions = {
         ? cap(resultData, RESULT_BODY_MAX)
         : cap(JSON.stringify(resultData == null ? null : resultData), RESULT_BODY_MAX);
 
-      const updated = await recordExecution(apollo, {
-        id: agent.id,
-        status: recordedStatus(visible, ok, nextStatus),
-        lastResultType: resultType || null,
-        lastResultBody,
-        lastError: ok ? null : cap((result && result.statusText) || 'Start event failed', ERROR_MAX),
-        incrementSuccess: ok ? 1 : 0,
-        incrementFailure: ok ? 0 : 1,
-      });
-      if (updated) upsertAgent(updated);
+      try {
+        const updated = await recordExecution(apollo, {
+          id: agent.id,
+          status: recordedStatus(visible, ok, nextStatus),
+          lastResultType: resultType || null,
+          lastResultBody,
+          lastError: ok ? null : cap((result && result.statusText) || 'Start event failed', ERROR_MAX),
+          incrementSuccess: ok ? 1 : 0,
+          incrementFailure: ok ? 0 : 1,
+        });
+        if (updated) upsertAgent(updated);
+      } catch (err) {
+        // The webhook has answered; only the bookkeeping failed. Calling that
+        // a failed start would offer to send an event that already went out.
+        console.warn('[agentStore] could not record the start', err);
+      }
       show(nextStatus);
+      settleEvent(vm, {
+        taskRef, agent, phase: 'start', ok, visible, again, result,
+      });
 
       if (ok && goalId && goalDate && goalPeriod && apollo) {
         try {
@@ -650,6 +691,9 @@ const actions = {
       console.error('[agentStore.fireStartEventIfPresent]', err);
       settleJob();
       show('failed');
+      settleEvent(vm, {
+        taskRef, agent, phase: 'start', ok: false, visible, again,
+      });
       await recordExecution(apollo, {
         id: agent.id,
         status: visible ? 'failed' : 'idle',
@@ -765,6 +809,9 @@ const actions = {
       // Leaves the badge on "Agent done" (persisted, day-scoped) as the final
       // visible state.
       show(ok ? 'finished' : 'failed');
+      settleEvent(vm, {
+        taskRef, agent, phase: 'end', ok, visible, result,
+      });
 
       if (ok) {
         if (resultType === 'html' && typeof resultData === 'string') {
@@ -796,6 +843,9 @@ const actions = {
       console.error('[agentStore.fireEndEvent]', err);
       settleJob();
       show('failed');
+      settleEvent(vm, {
+        taskRef, agent, phase: 'end', ok: false, visible,
+      });
       await recordExecution(apollo, {
         id: agent.id,
         status: visible ? 'failed' : 'idle',

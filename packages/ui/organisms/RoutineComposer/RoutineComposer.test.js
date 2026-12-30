@@ -50,6 +50,20 @@ describe('OrganismRoutineComposer — the "+" is on every shell', () => {
     });
   });
 
+  // The capture sheet files a task under today, so the "+" must be off on a day
+  // that is over. It is a switch of its own: chat being shut leaves it alone.
+  it('is off when the day takes no new tasks, and only then', () => {
+    const closed = render({ addDisabled: true });
+    const fired = [];
+    closed.composer.$on('add-task', () => fired.push(1));
+    testid(closed.el, 'composer-add').click();
+    expect(fired).toEqual([]);
+    expect(testid(closed.el, 'composer-add').disabled).toBe(true);
+    expect(testid(closed.el, 'composer-add').title).toBe('This day is over');
+    expect(testid(closed.el, 'composer-input').disabled).toBe(false);
+    expect(testid(render({ disabled: true }).el, 'composer-add').disabled).toBe(false);
+  });
+
   it('emits add-task from every shell', () => {
     SHELLS.forEach((variant) => {
       const { composer, el } = render({ variant });

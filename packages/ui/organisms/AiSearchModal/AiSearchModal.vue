@@ -251,6 +251,7 @@
             @update:saving="saving = $event"
             @update:valid="isFormValid = $event"
             @period-above-changed="handlePeriodAboveChanged"
+            @plan-period="adoptPlanPeriod"
             @goals-saved="handleGoalsSaved"
             @success="handleSuccess"
           />
@@ -519,6 +520,7 @@
             @update:saving="saving = $event"
             @update:valid="isFormValid = $event"
             @period-above-changed="handlePeriodAboveChanged"
+            @plan-period="adoptPlanPeriod"
             @goals-saved="handleGoalsSaved"
             @success="handleSuccess"
           />
@@ -1532,9 +1534,10 @@ export default {
 
       if (choice === 'next' && this.horizonInfo) {
         const { period, nextWord } = this.horizonInfo;
-        const re = new RegExp(`\\b${period}\\b`, 'gi');
+        const re = new RegExp(`\\b(?:(?:this|next)\\s+)?${period}\\b`, 'gi');
         if (re.test(this.searchQuery)) {
-          // Replace the period word in place — preserves user's phrasing.
+          // Replace the period word in place — preserves user's phrasing. A
+          // "this" or "next" before it goes too, or it reads "this next month".
           this.searchQuery = this.searchQuery.replace(re, nextWord);
         } else {
           // No "year/month/week" in the query (user picked period via the
@@ -1751,6 +1754,19 @@ export default {
     handlePeriodAboveChanged(data) {
       console.log('Orchestrator: Period above changed', data);
       this.$emit('period-above-changed', data);
+    },
+
+    /**
+     * The plan came back for a period the toolbar was not set to (it was left
+     * on "day", and no plan is for a day). Show the plan's period, then ask for
+     * the parent goals above the plan's own dates: the `toolbarPeriod` watcher
+     * asks for the ones above today, which is another month at a month's end.
+     */
+    adoptPlanPeriod({ period, above }) {
+      this.toolbarPeriod = period;
+      this.$nextTick(() => {
+        if (above && above.period) this.handlePeriodAboveChanged(above);
+      });
     },
 
     handleSuccess() {

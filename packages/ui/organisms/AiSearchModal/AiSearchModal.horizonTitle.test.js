@@ -49,6 +49,24 @@ const openHorizonDialog = async () => {
   return { modal, warnings };
 };
 
+describe('AiSearchModal "Plan for next month"', () => {
+  const reword = (searchQuery, nextWord = 'next month') => {
+    const modal = {
+      searchQuery, horizonInfo: { ...HORIZON, nextWord }, handleSubmit: () => {}, $nextTick: () => {},
+    };
+    AiSearchModal.methods.chooseHorizon.call(modal, 'next');
+    return modal.searchQuery;
+  };
+
+  it.each([
+    ['Juggle three balls by the end of next month', 'Juggle three balls by the end of next month'],
+    ['Eat better this month', 'Eat better next month'],
+    ['Learn to juggle', 'Learn to juggle next month'],
+  ])('sends "%s" as "%s"', (typed, sent) => {
+    expect(reword(typed)).toBe(sent);
+  });
+});
+
 describe('AiSearchModal plan-horizon dialog heading', () => {
   it('renders the AtomCardTitle heading with the remaining-periods copy', async () => {
     const { warnings } = await openHorizonDialog();

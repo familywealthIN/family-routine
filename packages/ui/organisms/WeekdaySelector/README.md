@@ -43,6 +43,7 @@ export default {
 | Prop | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
 | selectedDate | String | No | Current date | The currently selected date in 'DD-MM-YYYY' format |
+| todayDate | String | No | null (the real today) | Today as the host sees it. Only this day can be long-pressed, and the strip goes no further than its week |
 
 ## Events
 
@@ -53,6 +54,7 @@ export default {
 ## Features
 
 * **Automatic Week Calculation**: Displays the week containing the selected date
+* **Other Weeks**: The arrows open the week before or after, landing on its nearest day: Saturday going back, Sunday going forward, today once its week is reached
 * **Visual Active State**: Highlights the currently selected day
 * **Responsive**: Works on mobile and desktop layouts
 * **Reactive Updates**: Automatically rebuilds week when selectedDate prop changes
@@ -186,7 +188,7 @@ This component was extracted from `DashBoard.vue` to improve code organization a
 ## Future Enhancements
 
 * [ ] Add keyboard navigation (arrow keys)
-* [ ] Add swipe gestures for week navigation
+* [ ] Add swipe gestures beside the week arrows
 * [ ] Add optional week number display
 * [ ] Add customizable day abbreviations (locale support)
 * [ ] Add optional today indicator badge

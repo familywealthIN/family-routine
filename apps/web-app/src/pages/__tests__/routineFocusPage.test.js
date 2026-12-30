@@ -493,6 +493,13 @@ describe('RoutineFocus ticked-ring gesture', () => {
     expect(vm.openAgentResult).not.toHaveBeenCalled();
   });
 
+  it('tries a failed run again', () => {
+    const vm = ctx({ agentFailed: true, retryAgent: jest.fn() });
+    methods.onMiniClick.call(vm);
+    expect(vm.retryAgent).toHaveBeenCalled();
+    expect(vm.$notify).not.toHaveBeenCalled();
+  });
+
   it('ignores the tap entirely while the agent is still working', () => {
     const vm = ctx({ agentLive: true, agentFinished: true });
     methods.onMiniClick.call(vm);
@@ -624,6 +631,70 @@ describe('RoutineFocus tick credit', () => {
     expect(vm.onRoutineTicked).toHaveBeenCalledWith(task, expect.objectContaining({
       credited: [{ name: 'D', label: 'Discipline', points: 12 }],
     }));
+  });
+});
+
+/**
+ * The coach card is written once per routine per day and counts today as done,
+ * so it may only be asked for once the server has the tick (beta run
+ * 29-12-2026: opening today from a ticked yesterday wrote one).
+ */
+describe('RoutineFocus coach card', () => {
+  const rows = [
+    { id: 'sw', name: 'Start Work', time: '09:00' },
+    { id: 'lunch', name: 'Lunch', time: '12:30' },
+  ];
+  const makeVm = (mutate) => {
+    const vm = {
+      date: '29-12-2026',
+      rows,
+      now: moment('29-12-2026 09:30', 'DD-MM-YYYY HH:mm'),
+      isToday: true,
+      tasklist: [{ id: 'sw', name: 'Start Work', points: 12 }],
+      showingPlaceholder: false,
+      localTicks: {},
+      $refs: { chat: { requestInsight: jest.fn(), postEvent: jest.fn() } },
+      blockedBySkip: () => false,
+      trackTaskEvent: jest.fn(),
+      trackMutationPerformance: jest.fn(),
+      measureFly: jest.fn(),
+      clearFly: jest.fn(),
+      notifyGeneric: jest.fn(),
+      ensureRoutineId: () => Promise.resolve('r1'),
+      onRoutineTicked: jest.fn(),
+      $apollo: { mutate },
+    };
+    vm.askForInsight = methods.askForInsight.bind(vm);
+    return vm;
+  };
+  // Promises only: a timer here would also run the analytics module's page-load
+  // timer, which needs a browser API jsdom does not have.
+  const settle = async () => {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve(); // eslint-disable-line no-await-in-loop
+  };
+
+  it('is asked for when the tick is saved, for the day and window that were ticked', async () => {
+    let save;
+    const vm = makeVm(() => new Promise((resolve) => { save = resolve; }));
+    methods.tickRoutine.call(vm, rows[0], { fireAgent: false });
+    await settle();
+    expect(vm.$refs.chat.requestInsight).not.toHaveBeenCalled();
+
+    // The user has moved on to another day before the answer.
+    vm.date = '30-12-2026';
+    save({ data: { tickRoutineItem: { id: 'r1', tasklist: [] } } });
+    await settle();
+    expect(vm.$refs.chat.requestInsight).toHaveBeenCalledTimes(1);
+    expect(vm.$refs.chat.requestInsight).toHaveBeenCalledWith({
+      routine: rows[0], date: '29-12-2026', endTime: '12:30',
+    });
+  });
+
+  it('is not asked for when the tick was refused', async () => {
+    const vm = makeVm(() => Promise.reject(new Error('offline')));
+    await methods.tickRoutine.call(vm, rows[0], { fireAgent: false });
+    await settle();
+    expect(vm.$refs.chat.requestInsight).not.toHaveBeenCalled();
   });
 });
 
@@ -890,6 +961,30 @@ describe('RoutineFocus computed graph', () => {
     expect(vm.isToday).toBe(false);
     expect(vm.currentRoutineId).toBe('');
     expect(vm.resolvedFocusId).toBe('mp');
+  });
+
+  // Going back to finish what was left open used to land on the day's first
+  // routine, a few swipes away from the one the user was looking at.
+  describe('picking another day in the strip', () => {
+    const pick = (vm, day) => methods.handleDateSelected.call(vm, day);
+
+    it('stays on the routine the clock had in view', () => {
+      const vm = graph();
+      pick(vm, YESTERDAY);
+      expect([vm.date, vm.period, vm.focusRoutineId]).toEqual([YESTERDAY, 'day', 'sw']);
+    });
+
+    it('stays on the routine the user had swiped to', () => {
+      const vm = graph({ focusRoutineId: 'lw' });
+      pick(vm, YESTERDAY);
+      expect(vm.focusRoutineId).toBe('lw');
+    });
+
+    it('follows the clock again on today', () => {
+      const vm = graph({ date: YESTERDAY, focusRoutineId: 'lw' });
+      pick(vm, TODAY);
+      expect([vm.date, vm.focusRoutineId]).toEqual([TODAY, '']);
+    });
   });
 
   it('builds the card and chat props the children expect', () => {
@@ -1515,6 +1610,25 @@ describe('RoutineFocus capture', () => {
     expect(seen).toEqual([{ mode: 'add', taskRef: 'evening' }]);
   });
 
+  it('does not open the modal on a day that is over, and greys what would', () => {
+    /* eslint-disable global-require */
+    const eventBus = require('../../utils/eventBus').default;
+    const { EVENTS } = require('../../utils/eventBus');
+    /* eslint-enable global-require */
+    const seen = jest.fn();
+    eventBus.$on(EVENTS.OPEN_AI_SEARCH, seen);
+    methods.openAiSearch.call({ resolvedFocusId: 'evening', isPastDay: true });
+    eventBus.$off(EVENTS.OPEN_AI_SEARCH, seen);
+    expect(seen).not.toHaveBeenCalled();
+
+    expect(call('cardProps', { focusWindowInfo: {}, isPastDay: true }).canAdd).toBe(false);
+    expect(call('cardProps', { focusWindowInfo: {}, isPastDay: false }).canAdd).toBe(true);
+    const source = fs.readFileSync(path.join(__dirname, '../RoutineFocus.vue'), 'utf8');
+    const composers = source.match(/<routine-composer[\s\S]*?\/>/g);
+    expect(composers).toHaveLength(2);
+    composers.forEach((tag) => expect(tag).toContain(':add-disabled="isPastDay"'));
+  });
+
   it('the Inbox quick-add is the only other way in, and it needs no routine', () => {
     expect(RoutineFocus.components.InboxSheetContainer).toBeTruthy();
   });
@@ -1967,6 +2081,38 @@ describe('RoutineFocus end-event dispatch', () => {
   });
 });
 
+// Beta, 29 Dec 2026: "Agent started again" was posted when the event went out
+// and stayed in the thread although the webhook had answered 500.
+describe('RoutineFocus — the thread records how a run went', () => {
+  const settle = (over) => {
+    const vm = { todayDate: '12-11-2026', postChatEvent: jest.fn() };
+    methods.onAgentEventSettled.call(vm, {
+      taskRef: 'sw', name: 'Day log', phase: 'start', ok: true, implicit: false, again: false, ...over,
+    });
+    return vm.postChatEvent.mock.calls.map(([event]) => event);
+  };
+
+  it('logs a start once it was accepted, on today’s thread', () => {
+    expect(settle()).toEqual([{
+      text: 'Agent started', tone: 'blue', icon: 'smart_toy', taskRef: 'sw', date: '12-11-2026',
+    }]);
+    expect(settle({ again: true })[0].text).toBe('Agent started again');
+    expect(settle({ implicit: true })[0].text).toBe('Agent started');
+  });
+
+  it('logs a failed run by name', () => {
+    expect(settle({ ok: false })).toEqual([{
+      text: 'Day log did not start', tone: 'orange', icon: 'error_outline', taskRef: 'sw', date: '12-11-2026',
+    }]);
+    expect(settle({ ok: false, phase: 'end' })[0].text).toBe('Day log did not finish');
+  });
+
+  it('stays silent about a failed run nobody asked for, and about a finished one', () => {
+    expect(settle({ ok: false, implicit: true })).toEqual([]);
+    expect(settle({ phase: 'end' })).toEqual([]);
+  });
+});
+
 /**
  * "Allow routine chat to trigger the events if the user is not satisfied or the
  * tasks changed." The chat's `run_agent` turn reaches the page as `run-agent`,
@@ -2013,9 +2159,6 @@ describe('RoutineFocus — the chat runs the agent again', () => {
     const vm = vmFor();
     await run(vm);
 
-    expect(vm.postChatEvent).toHaveBeenCalledWith({
-      text: 'Agent started again', tone: 'blue', icon: 'smart_toy', taskRef: 'sw',
-    });
     expect(vm.fireAgentWhenReady).toHaveBeenCalledWith('sw', { implicit: false });
     expect(vm.maybeFireAgentEndEvent).toHaveBeenCalledWith('sw');
   });
@@ -2028,11 +2171,21 @@ describe('RoutineFocus — the chat runs the agent again', () => {
     expect(vm.maybeFireAgentEndEvent).not.toHaveBeenCalled();
   });
 
-  it('calls it a start when the agent has not run today', async () => {
-    const vm = vmFor({ status: '', agent: { ...AGENT, lastRunAt: '2026-01-01T09:00:00Z' } });
+  // The run is closed as failed on the server too, but that write can fail with
+  // the start: its outcome decides, not what the agent's record still says.
+  it('sends no end event after a start that failed, and claims no start', async () => {
+    const vm = vmFor({ status: 'failed' });
+    vm.fireAgentWhenReady.mockResolvedValue('failed');
     await run(vm);
 
-    expect(vm.postChatEvent).toHaveBeenCalledWith(expect.objectContaining({ text: 'Agent started' }));
+    expect(vm.maybeFireAgentEndEvent).not.toHaveBeenCalled();
+    expect(vm.postChatEvent).not.toHaveBeenCalled();
+  });
+
+  it('is what Try again on a failed run does, for the routine on screen', () => {
+    const vm = { focusRow: { id: 'sw' }, date: '12-11-2026', runAgentFromChat: jest.fn() };
+    methods.retryAgent.call(vm);
+    expect(vm.runAgentFromChat).toHaveBeenCalledWith({ taskRef: 'sw', date: '12-11-2026' });
   });
 
   // A stalled run's end event was due and never finished: retry that, rather

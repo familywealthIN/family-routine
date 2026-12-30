@@ -24,6 +24,7 @@ import { GC_AUTH_TOKEN, GC_NOTIFICATION_TOKEN } from '../../constants/settings';
 import {
   releasePushOnSignOut, retryPendingRelease, PENDING_RELEASE_KEY, isSignedIn, registerDevicePush,
 } from '../pushSession';
+import { pushStatus, setPushStatus } from '../pushStatus';
 /* eslint-enable import/first */
 
 const client = (ok = true) => ({
@@ -91,6 +92,22 @@ describe('pushSession', () => {
     await expect(registerDevicePush(c, 'fcm-tablet')).resolves.toBe(true);
     expect(c.mutate.mock.calls[0][0].variables).toEqual({ notificationId: 'fcm-tablet' });
     await expect(registerDevicePush(client(false), 'fcm-tablet')).resolves.toBe(false);
+  });
+
+  it('says for the settings page whether the account knows this device', async () => {
+    setPushStatus('');
+    await registerDevicePush(client(), 'fcm-phone');
+    expect(pushStatus.state).toBe('');
+
+    localStorage.setItem(GC_AUTH_TOKEN, 'jwt');
+    await registerDevicePush(client(false), 'fcm-phone');
+    expect(pushStatus).toMatchObject({ state: 'unsaved', reason: 'offline' });
+    await registerDevicePush(client(), 'fcm-phone');
+    expect(pushStatus).toMatchObject({ state: 'ready', reason: '' });
+
+    const refusing = { mutate: jest.fn(() => Promise.resolve({ data: { registerNotificationToken: false } })) };
+    await expect(registerDevicePush(refusing, 'fcm-phone')).resolves.toBe(false);
+    expect(pushStatus.state).toBe('unsaved');
   });
 
   it('on Android also says this device draws its own buttons', async () => {

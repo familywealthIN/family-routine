@@ -55,7 +55,7 @@
     <routine-item-editor-container
       ref="editor"
       :shell="shell"
-      :siblings="siblings"
+      :siblings="items"
       :tag-universe="tagUniverse"
       :tag-usage="tagUsage"
       :year-goals="yearGoalLinks"
@@ -170,14 +170,6 @@ export default {
       if (!this.loaded) return 'Loading routines…';
       const base = `${countLabel(this.items.length)} · ${totalPoints(this.items)} points a day`;
       return this.isPhone ? base : `${base} · tap a routine on the dial or the list`;
-    },
-    /**
-     * `{ id, time, points }` — the two things the editor needs about the OTHER
-     * routines: `time` for its "Until 12:30 · 3h 30m" caption, and `points`
-     * because the day's 100-point budget is shared across the whole list.
-     */
-    siblings() {
-      return this.items.map((item) => ({ id: item.id, time: item.time, points: item.points }));
     },
     /** Everything already in use, so the autocomplete knows the real vocabulary. */
     tagUniverse() {

@@ -1,25 +1,43 @@
 <template>
-  <routine-editor-sheet
-    :open="open"
-    :shell="shell"
-    :routine="routine"
-    :default-time="defaultTime"
-    :siblings="siblings"
-    :max-points="maxPoints"
-    :tag-universe="tagUniverse"
-    :tag-usage="tagUsage"
-    :agent="agent"
-    :year-goal="yearGoal"
-    :error-message="errorMessage"
-    :suggested-steps="suggestedSteps"
-    @close="close"
-    @save="save"
-    @delete="remove"
-    @manage-agent="$emit('manage-agent', routine && routine.id)"
-    @open-goal="$emit('open-goal', $event)"
-    @name-input="onNameInput"
-    @steps-edited="onStepsEdited"
-  />
+  <div>
+    <routine-editor-sheet
+      :open="open"
+      :shell="shell"
+      :routine="routine"
+      :default-time="defaultTime"
+      :siblings="siblings"
+      :max-points="maxPoints"
+      :points-grant="pointsGrant"
+      :tag-universe="tagUniverse"
+      :tag-usage="tagUsage"
+      :agent="agent"
+      :year-goal="yearGoal"
+      :error-message="errorMessage"
+      :suggested-steps="suggestedSteps"
+      @close="close"
+      @save="save"
+      @delete="remove"
+      @make-room="openPoints"
+      @manage-agent="$emit('manage-agent', routine && routine.id)"
+      @open-goal="$emit('open-goal', $event)"
+      @name-input="onNameInput"
+      @steps-edited="onStepsEdited"
+    />
+
+    <!-- After the editor, so it stacks above it. -->
+    <routine-points-sheet
+      :open="pointsSheet.open"
+      :shell="shell"
+      :routine-name="pointsSheet.name"
+      :points="pointsSheet.points"
+      :room="room"
+      :routines="others"
+      :taken="taken"
+      :saves="Boolean(pointsSheet.payload)"
+      @close="closePoints"
+      @confirm="onPointsConfirmed"
+    />
+  </div>
 </template>
 
 <script>
@@ -58,9 +76,19 @@
  * once the typing pauses, and only while the user has not touched the steps.
  * Once they have, the create says `suggestSteps: false`, so an empty list the
  * user made is not filled in by the server's own default either.
+ *
+ * MAKING ROOM IN THE DAY'S 100 POINTS
+ * -----------------------------------
+ * When the day has too few points left, the editor asks for room and the second
+ * sheet (`RoutinePointsSheet`) says which routines give up how much. Nothing is
+ * written at that point: `pointsGrant` keeps the plan, and `save` lowers those
+ * routines first and writes this one last, because the server refuses a total
+ * above 100. A failure on the way leaves the editor open and the plan holding
+ * only what is still to lower, so Save simply goes on from there.
  */
 import RoutineEditorSheet from '@routine-notes/ui/organisms/RoutineEditorSheet/RoutineEditorSheet.vue';
-import { fromMinutes, maxPointsFor } from '@routine-notes/ui/utils/dayDial';
+import RoutinePointsSheet from '@routine-notes/ui/organisms/RoutinePointsSheet/RoutinePointsSheet.vue';
+import { fromMinutes, maxPointsFor, remainingPoints } from '@routine-notes/ui/utils/dayDial';
 import { agentStatusKey } from '@routine-notes/ui/constants/agents';
 import {
   ADD_ROUTINE_ITEM_MUTATION,
@@ -98,17 +126,22 @@ export const describeWriteError = (error, fallback) => {
   return reason || fallback;
 };
 
+const closedPointsSheet = () => ({
+  open: false, points: 1, name: '', payload: null,
+});
+
 export default {
   name: 'RoutineItemEditorContainer',
 
-  components: { RoutineEditorSheet },
+  components: { RoutineEditorSheet, RoutinePointsSheet },
 
   props: {
     shell: { type: String, default: 'phone' },
     /**
-     * Every routine's `{ id, time, points }` — `time` for the "Until 12:30 ·
-     * 3h 30m" caption, `points` for the day's shared points budget. The edited
-     * routine is in here too; both derivations exclude it by id.
+     * Every routine, complete — `time` for the "Until 12:30 · 3h 30m" caption,
+     * `points` for the day's shared points budget, and the rest because lowering
+     * one writes the whole entity back. The edited routine is in here too; every
+     * derivation excludes it by id.
      */
     siblings: { type: Array, default: () => [] },
     tagUniverse: { type: Array, default: () => [] },
@@ -127,6 +160,13 @@ export default {
       suggestedSteps: null,
       /** The user has edited this new routine's steps; suggest nothing more. */
       stepsEdited: false,
+      /** The second sheet. `payload` is set when it was opened by Save. */
+      pointsSheet: closedPointsSheet(),
+      /** `{ points, moved: [{ id, name, from, to }] }` still to be saved, or null. */
+      pointsGrant: null,
+      /** Some of the plan is written while the routine itself is not yet. */
+      pointsTaken: false,
+      saving: false,
     };
   },
 
@@ -166,7 +206,29 @@ export default {
      * points are added back there, so re-saving it unchanged is always allowed.
      */
     maxPoints() {
-      return maxPointsFor(this.siblings, (this.routine && this.routine.id) || '');
+      const to = this.taken || {};
+      const planned = this.siblings.map((item) => (
+        String(item.id) in to ? { ...item, points: to[String(item.id)] } : item
+      ));
+      return maxPointsFor(planned, (this.routine && this.routine.id) || '');
+    },
+
+    /** The routines that can give points up: every one but this. */
+    others() {
+      const id = (this.routine && this.routine.id) || '';
+      return this.siblings.filter((item) => String(item.id) !== String(id));
+    },
+
+    /** What the day has for this routine as it stands, before taking anything. */
+    room() {
+      return remainingPoints(this.others);
+    },
+
+    /** The plan so far as `{ [id]: points }`, or null when there is none. */
+    taken() {
+      const moved = (this.pointsGrant && this.pointsGrant.moved) || [];
+      if (!moved.length) return null;
+      return moved.reduce((map, { id, to }) => ({ ...map, [String(id)]: to }), {});
     },
   },
 
@@ -174,6 +236,7 @@ export default {
     /** @param {number} [minutes] the gap row's midpoint, when one was tapped. */
     openNew(minutes = null) {
       this.resetSuggestion();
+      this.resetPoints();
       this.routine = null;
       this.defaultTime = minutes == null ? '' : fromMinutes(minutes);
       this.errorMessage = '';
@@ -183,6 +246,7 @@ export default {
     openEdit(routine) {
       if (!routine || !routine.id) return;
       this.resetSuggestion();
+      this.resetPoints();
       this.routine = routine;
       this.defaultTime = '';
       this.errorMessage = '';
@@ -244,7 +308,62 @@ export default {
 
     close() {
       this.open = false;
+      this.resetPoints();
       this.$emit('close');
+    },
+
+    resetPoints() {
+      this.pointsSheet = closedPointsSheet();
+      this.pointsGrant = null;
+      this.pointsTaken = false;
+    },
+
+    /** The editor has too few points to work with: `{ points, name, payload? }`. */
+    openPoints({ points, name, payload = null }) {
+      this.errorMessage = '';
+      this.pointsSheet = {
+        open: true, points, name, payload,
+      };
+    },
+
+    closePoints() {
+      this.pointsSheet = closedPointsSheet();
+    },
+
+    /** The plan goes to the editor, and straight on to the save it came from. */
+    onPointsConfirmed({ points, moved }) {
+      const { payload } = this.pointsSheet;
+      this.closePoints();
+      this.pointsGrant = { points, moved };
+      if (payload) this.save({ ...payload, points });
+    },
+
+    /**
+     * Lower the routines the plan takes points from. They go out together, each
+     * as a complete entity; the plan keeps only what did not get through.
+     */
+    async takePlannedPoints(points) {
+      const moved = (this.pointsGrant && this.pointsGrant.moved) || [];
+      if (!moved.length) return;
+      const failed = [];
+      let reason = null;
+      await Promise.all(moved.map(async (move) => {
+        const item = this.siblings.find(({ id }) => String(id) === String(move.id));
+        // Deleted meanwhile: its points are free already.
+        if (!item) return;
+        try {
+          await this.$apollo.mutate({
+            mutation: UPDATE_ROUTINE_ITEM_MUTATION,
+            variables: { id: item.id, ...this.variablesFor({ ...item, points: move.to }) },
+          });
+          this.pointsTaken = true;
+        } catch (error) {
+          failed.push(move);
+          reason = error;
+        }
+      }));
+      this.pointsGrant = { points, moved: failed };
+      if (reason) throw reason;
     },
 
     variablesFor(payload) {
@@ -265,9 +384,13 @@ export default {
     },
 
     async save(payload) {
+      // A second tap while the first is still writing would add it twice.
+      if (this.saving) return null;
+      this.saving = true;
       this.errorMessage = '';
       const creating = !payload.id;
       try {
+        await this.takePlannedPoints(payload.points);
         const { data } = await this.$apollo.mutate({
           mutation: creating ? ADD_ROUTINE_ITEM_MUTATION : UPDATE_ROUTINE_ITEM_MUTATION,
           variables: creating
@@ -279,14 +402,20 @@ export default {
         });
         const saved = (data && (creating ? data.addRoutineItem : data.updateRoutineItem)) || null;
         this.open = false;
+        this.resetPoints();
         this.$emit('saved', saved, creating);
         return saved;
       } catch (error) {
         // Stay open with the reason on screen: a sheet that closed on failure
         // reads as a successful save.
-        this.errorMessage = describeWriteError(error, 'Could not save this routine');
+        const reason = describeWriteError(error, 'Could not save this routine');
+        this.errorMessage = this.pointsTaken
+          ? `${reason.replace(/\.$/, '')}. Other routines have already given up points; save again to finish.`
+          : reason;
         this.$emit('failed', this.errorMessage);
         return null;
+      } finally {
+        this.saving = false;
       }
     },
 

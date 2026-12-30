@@ -51,7 +51,7 @@ const ITEMS = [
   { id: 'g3', body: 'Triage beta tickets', isComplete: false },
 ];
 
-const render = (props = {}) => {
+const render = (props = {}, on = {}) => {
   const vm = new Vue({
     render: (h) => h(RoutineFocusCard, {
       props: {
@@ -66,6 +66,7 @@ const render = (props = {}) => {
         totalCount: 3,
         ...props,
       },
+      on,
     }),
   }).$mount();
   return { vm, el: vm.$el };
@@ -77,6 +78,25 @@ describe('OrganismRoutineFocusCard — Today tab', () => {
     expect(el.querySelector('[data-testid="routine-focus-ring"]')).not.toBeNull();
     expect(el.querySelectorAll('.rn-focus-card__row')).toHaveLength(3);
     expect(el.querySelector('[data-testid="add-task-row"]')).not.toBeNull();
+  });
+
+  it('greys Add task on a day that is over, and a tap does nothing', () => {
+    const tap = (props) => {
+      const { vm, el } = render(props);
+      const fired = jest.fn();
+      vm.$children[0].$on('add-task', fired);
+      const row = el.querySelector('[data-testid="add-task-row"]');
+      row.click();
+      return { row, fired };
+    };
+    const open = tap();
+    expect(open.fired).toHaveBeenCalledTimes(1);
+    expect(open.row.getAttribute('aria-disabled')).toBeNull();
+
+    const closed = tap({ canAdd: false });
+    expect(closed.fired).not.toHaveBeenCalled();
+    expect(closed.row.getAttribute('aria-disabled')).toBe('true');
+    expect(closed.row.className).toContain('rn-focus-card__add--disabled');
   });
 
   it('draws the ring from goal items done over total, not from the tick', () => {
@@ -321,6 +341,46 @@ describe('OrganismRoutineFocusCard — agent states', () => {
     expect(card.tickGlyph).toBe('warning');
     expect(card.tickFill).toBe('#ef6c00');
     expect(card.tickTitle).toContain('stalled');
+  });
+
+  // Beta, 29 Dec 2026: a start webhook that answered 500 left a plain green
+  // tick and not a word about the agent.
+  describe('after a failed run', () => {
+    const failed = (over = {}) => {
+      const retry = jest.fn();
+      const { vm, el } = render({
+        agentStage: 'failed', agentName: 'Focus session log', routine: { ...ROUTINE, ticked: true }, ...over,
+      }, { 'retry-agent': retry });
+      return { card: vm.$children[0], el, retry };
+    };
+    const line = (el) => el.querySelector('[data-testid="focus-card-agent-failed"]');
+
+    it('names the agent and offers another try', () => {
+      const { el, retry } = failed();
+      expect(line(el).textContent).toContain('Focus session log failed');
+      el.querySelector('[data-testid="focus-card-agent-retry"]').click();
+      expect(retry).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks the ticked button without breathing it', () => {
+      const { card, el } = failed();
+      expect(el.querySelectorAll('.rn-focus-card__ring-breathe')).toHaveLength(0);
+      expect(card.tickGlyph).toBe('priority_high');
+      expect(card.tickFill).toBe('#e53935');
+      expect(card.tickTitle).toContain('try again');
+    });
+
+    it('leaves an unticked routine its own button, which is how it gets ticked', () => {
+      const { card, el } = failed({ routine: { ...ROUTINE, ticked: false } });
+      expect(card.tickGlyph).toBe('more_horiz');
+      expect(line(el)).not.toBeNull();
+    });
+
+    it('says nothing in any other stage', () => {
+      ['none', 'running', 'listening', 'finished', 'stalled'].forEach((agentStage) => {
+        expect(line(failed({ agentStage }).el)).toBeNull();
+      });
+    });
   });
 });
 

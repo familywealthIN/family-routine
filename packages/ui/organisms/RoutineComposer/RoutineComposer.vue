@@ -14,7 +14,8 @@
     <button
       type="button"
       class="rn-composer__plus"
-      title="Add a task"
+      :title="addDisabled ? 'This day is over' : 'Add a task'"
+      :disabled="addDisabled"
       data-testid="composer-add"
       @click="$emit('add-task')"
     >
@@ -59,6 +60,8 @@ export default {
     /** phone | tablet | desktop — the pane variants sit on #f4f4f4, not white. */
     variant: { type: String, default: 'phone' },
     disabled: { type: Boolean, default: false },
+    /** The viewed day takes no new tasks. The "+" is on its own switch: it works while chat is shut. */
+    addDisabled: { type: Boolean, default: false },
   },
   computed: {
     hasText() {
@@ -111,6 +114,11 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.rn-composer__plus[disabled] {
+  color: rgba(0, 0, 0, .38);
+  cursor: default;
 }
 
 /* The pane composers sit on white, so the circle reads as a well, not a card:

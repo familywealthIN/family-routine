@@ -14,7 +14,10 @@
     day's 100-point budget shared across all of them (the old dialog's "Point
     Remaining", which the XP ledger settles against). The second one needs the
     routine list, which a pure organism may not read — so it arrives as
-    `maxPoints` and the POINTS caption names what is left.
+    `maxPoints` and the POINTS caption names what is left. When that is too
+    little, `make-room` asks the container for the sheet that takes points from
+    other routines (`RoutinePointsSheet`), and its answer comes back as
+    `pointsGrant` — the draft stays as it is throughout.
 
     Purely presentational. The draft lives here so a cancelled edit cannot touch
     the cache; `save` emits the complete routine and the container owns the write.
@@ -48,7 +51,16 @@
     </template>
 
     <div class="rn-red__body">
-      <div v-if="problem" class="rn-red__problem" data-testid="editor-problem">{{ problem }}</div>
+      <div v-if="problem" class="rn-red__problem">
+        <span data-testid="editor-problem">{{ problem }}</span>
+        <button
+          v-if="offersRoom"
+          type="button"
+          class="rn-red__make-room"
+          data-testid="editor-make-room"
+          @click="makeRoom()"
+        >Take points from other routines</button>
+      </div>
 
       <div class="rn-red__label">ROUTINE NAME</div>
       <input
@@ -84,6 +96,16 @@
                as "Point Remaining", in the design's own "value · value" form. -->
           <div class="rn-red__caption" data-testid="editor-points-caption">{{ pointsCaption }}</div>
         </div>
+      </div>
+      <!-- Nothing has been taken yet: it happens with the save. -->
+      <div v-if="movedLabel" class="rn-red__moved" data-testid="editor-points-moved">
+        <span class="rn-red__moved-text">{{ movedLabel }}</span>
+        <button
+          type="button"
+          class="rn-red__moved-change"
+          data-testid="editor-points-change"
+          @click="$emit('make-room', { points: draft.points, name: draft.name.trim() })"
+        >Change</button>
       </div>
 
       <div class="rn-red__label rn-red__label--spaced">DESCRIPTION</div>
@@ -231,6 +253,7 @@ import ResponsiveSheet from '../../molecules/ResponsiveSheet/ResponsiveSheet.vue
 import HierarchicalTagInput from '../../molecules/HierarchicalTagInput/HierarchicalTagInput.vue';
 import {
   clampPoints,
+  freeablePoints,
   moveStep,
   stepTime,
   untilCaption,
@@ -318,8 +341,9 @@ export default {
     /** "HH:mm" a new routine should open at — the gap row's midpoint. */
     defaultTime: { type: String, default: '' },
     /**
-     * Every routine's `{ id, time }`, for the "Until 12:30 · 3h 30m" caption.
-     * The routine being edited is excluded by id, so it cannot bound itself.
+     * Every routine's `{ id, time, points }`: `time` for the "Until 12:30 · 3h
+     * 30m" caption, `points` to know whether the others have any to give. The
+     * routine being edited is excluded by id, so it cannot bound itself.
      */
     siblings: { type: Array, default: () => [] },
     /**
@@ -330,6 +354,11 @@ export default {
      * state the editor explains rather than silently clamps.
      */
     maxPoints: { type: Number, default: POINTS_MAX },
+    /**
+     * What came back from `make-room`: `{ points, moved: [{ id, name, from, to }] }`.
+     * The routine takes the points; `maxPoints` already counts what is moved.
+     */
+    pointsGrant: { type: Object, default: null },
     tagUniverse: { type: Array, default: () => [] },
     tagUsage: { type: Object, default: () => ({}) },
     /** `{ name, status }` of the agent bound to this routine, or null. */
@@ -407,6 +436,30 @@ export default {
       if (this.pointsCeiling >= POINTS_MAX) return POINTS_CAPTION;
       return `${POINTS_CAPTION} · ${Math.max(0, this.pointsCeiling)} left today`;
     },
+    /**
+     * The day is what stops these points, and other routines have some to give.
+     * At the per-routine 50 there is nothing to make room for.
+     */
+    canMakeRoom() {
+      return this.pointsCeiling < POINTS_MAX
+        && this.pointsCeiling + freeablePoints(this.siblings, this.draft.id) >= POINTS_MIN
+        && freeablePoints(this.siblings, this.draft.id) > 0;
+    },
+    /** The way out belongs under the points refusal, not under any other problem. */
+    offersRoom() {
+      return this.canMakeRoom && this.localProblem === this.pointsRefusal();
+    },
+    /** "Takes 10 points from Lunch, Gym and 2 more when you save". */
+    movedLabel() {
+      const moved = (this.pointsGrant && this.pointsGrant.moved) || [];
+      if (!moved.length) return '';
+      const total = moved.reduce((sum, item) => sum + (item.from - item.to), 0);
+      const names = moved.slice(0, moved.length > 3 ? 2 : 3).map((item) => item.name);
+      if (moved.length > 3) names.push(`${moved.length - 2} more`);
+      const last = names.pop();
+      const list = names.length ? `${names.join(', ')} and ${last}` : last;
+      return `Takes ${total} ${total === 1 ? 'point' : 'points'} from ${list} when you save`;
+    },
     agentLabel() {
       return (this.agent && this.agent.name) || 'No agent';
     },
@@ -446,6 +499,12 @@ export default {
     suggestedSteps(suggestion) {
       this.applySuggestion(suggestion);
     },
+    pointsGrant(grant) {
+      if (!grant || !this.open) return;
+      this.draft.points = clampPoints(grant.points);
+      // It was about the points. Anything else, Save names again.
+      this.localProblem = '';
+    },
   },
 
   methods: {
@@ -484,6 +543,26 @@ export default {
         return `All ${DAILY_POINTS_BUDGET} points of the day are already given out — lower another routine to make room`;
       }
       return `Points must be ${this.pointsCeiling} or fewer`;
+    },
+
+    /**
+     * What to ask room for. Points above the ceiling are the user's own number;
+     * at the ceiling they want at least one more. A new routine that could not
+     * open at the default asks for the default, not for the 1 it was left with.
+     */
+    wantedPoints() {
+      const forced = this.isNew && this.pointsCeiling < POINTS_MIN;
+      if (this.draft.points > this.pointsCeiling && !forced) return this.draft.points;
+      return clampPoints(Math.max(this.draft.points + 1, this.isNew ? DEFAULT_POINTS : 0));
+    },
+
+    /** @param {Object} [payload] the routine to save once there is room for it. */
+    makeRoom(payload = null) {
+      this.$emit('make-room', {
+        points: this.wantedPoints(),
+        name: this.draft.name.trim(),
+        ...(payload ? { payload } : {}),
+      });
     },
 
     stepStart(direction) {
@@ -586,10 +665,18 @@ export default {
       const problem = this.validate();
       if (problem) {
         this.localProblem = problem;
+        // Only the points are in the way (they are checked last): go straight
+        // to making room, and save from there.
+        if (this.offersRoom) this.makeRoom(this.payload());
         return;
       }
       this.localProblem = '';
-      this.$emit('save', {
+      this.$emit('save', this.payload());
+    },
+
+    /** The complete routine, never a partial one. */
+    payload() {
+      return {
         id: this.draft.id,
         name: this.draft.name.trim(),
         description: this.draft.description || '',
@@ -599,7 +686,7 @@ export default {
         notifyMode: this.draft.notifyMode || 'notify',
         // `id: ''` marks a step the container still has to mint an id for.
         steps: this.draft.steps.map((step) => ({ id: step.id, name: step.name })),
-      });
+      };
     },
   },
 };
@@ -680,6 +767,53 @@ export default {
   font-weight: 600;
 }
 
+.rn-red__make-room {
+  display: block;
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #288bd5;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rn-red__moved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0 4px 0 12px;
+  border-radius: 10px;
+  background: rgba(40, 139, 213, .08);
+}
+
+.rn-red__moved-text {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #222;
+}
+
+.rn-red__moved-change {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #288bd5;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .rn-red__label {
   font-size: 11px;
   font-weight: 700;
@@ -724,7 +858,8 @@ export default {
 
 .rn-red__grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Side by side only where both fit: "19:30" between its buttons needs 154px. */
+  grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
   gap: 10px;
   margin-top: 16px;
 }

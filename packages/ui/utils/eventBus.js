@@ -18,4 +18,5 @@ export const EVENTS = {
   XP_REDEEMED: 'xp-redeemed', // Emitted after a passed task is redeemed with points (refresh balance chips)
   DASHBOARD_REFRESH: 'dashboard-refresh', // Emitted when the refresh button is clicked
   AGENT_STATUS_CHANGED: 'agent:status-changed', // Emitted when an agent moves between idle/running/listening/finished/failed
+  AGENT_EVENT_SETTLED: 'agent:event-settled', // Emitted once a start or end event was answered: { taskRef, name, phase, ok, implicit, again }
 };

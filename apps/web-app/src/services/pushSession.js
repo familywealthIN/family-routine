@@ -19,6 +19,7 @@ import gql from 'graphql-tag';
 import { Capacitor } from '@capacitor/core';
 import { GC_AUTH_TOKEN, GC_NOTIFICATION_TOKEN } from '../constants/settings';
 import { clearRoutineCues, syncRoutineCues } from './routineCues';
+import { setPushStatus } from './pushStatus';
 
 export const PENDING_RELEASE_KEY = 'pending-push-release';
 
@@ -111,11 +112,15 @@ export async function retryPendingRelease(client) {
 export async function registerDevicePush(client, token) {
   if (!isRealPushToken(token) || !client || !isSignedIn()) return false;
   try {
-    await client.mutate({ mutation: REGISTER, variables: { notificationId: token } });
+    const { data } = await client.mutate({ mutation: REGISTER, variables: { notificationId: token } });
+    // The server answers false when it did not take the device.
+    if (data && data.registerNotificationToken === false) throw new Error('The account did not accept this device.');
   } catch (error) {
     console.log('push register failed', error);
+    setPushStatus('unsaved', { reason: (error && error.message) || '' });
     return false;
   }
+  setPushStatus('ready');
   // This Android build draws routine cues with their buttons itself
   // (RoutineNotification.java), so the server may send them data-only. Its own
   // call, so a server without it fails only this, never the registration.

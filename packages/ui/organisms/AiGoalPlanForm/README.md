@@ -36,11 +36,16 @@ An organism component for AI-powered milestone planning with timeline editing an
 |-------|---------|-------------|
 | error | String | Error message |
 | goals-saved | Array | Saved goal items |
+| plan-period | `{ period, above }` | The plan is for a week, month or year while the toolbar is still on "day". `above` is the period and date the parent goals come from |
 | success | - | Save completed successfully |
 | update:loading | Boolean | Loading state change |
 | update:saving | Boolean | Saving state change |
 
 ## Features
+
+### The plan's own period
+
+The server decides what a plan is for (a request with the toolbar on "day" comes back as a week plan). The goal above the entries is saved with the plan's period, never the toolbar's. While the toolbar is on "day" the form asks it to follow (`plan-period`). If the user then picks another period, saving is off and a notice says to send the text again.
 
 ### AI-Powered Planning
 

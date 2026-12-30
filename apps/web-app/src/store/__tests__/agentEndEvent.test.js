@@ -17,6 +17,7 @@
 jest.mock('../../blob/config', () => ({ graphQLUrl: 'http://localhost/graphql' }), { virtual: true });
 
 const agentStore = require('../agentStore').default;
+const { default: eventBus, EVENTS } = require('../../utils/eventBus');
 
 const makeAgent = (over = {}) => ({
   id: 'agent-1',
@@ -138,6 +139,119 @@ describe('agentStore.fireEndEvent', () => {
     expect(agentStore.agentsByTaskRef['task-1'].executionStatus).toBe('listening');
     // ...and it says so rather than failing silently.
     expect(vm.$notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }));
+  });
+});
+
+// Beta, 29 Dec 2026: a start webhook that answered 500 only moved the badge to
+// "failed", which Home did not draw, so nothing told the user.
+describe('agentStore — how an event ended is reported', () => {
+  const refused = () => Promise.resolve({
+    ok: false,
+    status: 500,
+    statusText: 'Internal Server Error',
+    headers: { get: () => 'text/plain' },
+    text: () => Promise.resolve('boom'),
+  });
+  const echo = (agent) => jest.fn(({ variables }) => Promise.resolve({
+    data: { recordAgentExecution: { ...agent, executionStatus: variables.status, lastRunAt: String(Date.now()) } },
+  }));
+  let settled;
+  const listener = (payload) => settled.push(payload);
+
+  beforeEach(() => {
+    settled = [];
+    eventBus.$on(EVENTS.AGENT_EVENT_SETTLED, listener);
+    global.fetch = jest.fn(jsonResponse);
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    eventBus.$off(EVENTS.AGENT_EVENT_SETTLED, listener);
+    agentStore.reset();
+    jest.restoreAllMocks();
+    delete global.fetch;
+  });
+
+  const start = async (over = {}, agentOver = {}) => {
+    const agent = makeAgent({ lastRunAt: null, ...agentOver });
+    const apollo = await seed(agent, over.mutate || echo(agent));
+    const vm = { $notify: jest.fn() };
+    const result = await agentStore.fireStartEventIfPresent({
+      apollo, vm, taskRef: 'task-1', implicit: !!over.implicit,
+    });
+    return { vm, result };
+  };
+
+  it('names the agent and the answer when a start the user asked for is refused', async () => {
+    global.fetch = jest.fn(refused);
+    const { vm, result } = await start();
+
+    expect(result.ok).toBe(false);
+    expect(vm.$notify).toHaveBeenCalledTimes(1);
+    expect(vm.$notify).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Morning briefing did not start',
+      text: 'The start event answered 500. Tap Try again on the routine.',
+      type: 'error',
+    }));
+    expect(settled).toEqual([{
+      taskRef: 'task-1', name: 'Morning briefing', phase: 'start', ok: false, implicit: false, again: false,
+    }]);
+    expect(agentStore.statusFor('task-1')).toBe('failed');
+  });
+
+  it('says so when the webhook cannot be reached at all', async () => {
+    global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    const { vm, result } = await start();
+
+    expect(result).toBeNull();
+    expect(vm.$notify).toHaveBeenCalledWith(expect.objectContaining({
+      text: expect.stringContaining('could not be reached'),
+    }));
+    expect(settled).toHaveLength(1);
+  });
+
+  it('keeps a failed run nobody asked for off the screen', async () => {
+    global.fetch = jest.fn(refused);
+    const { vm } = await start({ implicit: true });
+
+    expect(vm.$notify).not.toHaveBeenCalled();
+    expect(settled).toEqual([expect.objectContaining({ ok: false, implicit: true })]);
+    expect(agentStore.statusFor('task-1')).toBe('');
+  });
+
+  it('reports an accepted start without a toast, and knows a second run of the day', async () => {
+    const first = await start();
+    expect(first.vm.$notify).not.toHaveBeenCalled();
+    await start({}, { lastRunAt: String(Date.now()) });
+    expect(settled).toEqual([
+      expect.objectContaining({ phase: 'start', ok: true, again: false }),
+      expect.objectContaining({ phase: 'start', ok: true, again: true }),
+    ]);
+  });
+
+  it('does not call a start failed because only its record could not be saved', async () => {
+    const { vm } = await start({ mutate: jest.fn(() => Promise.reject(new Error('offline'))) });
+
+    expect(settled).toEqual([expect.objectContaining({ phase: 'start', ok: true })]);
+    expect(vm.$notify).not.toHaveBeenCalled();
+    expect(agentStore.statusFor('task-1')).toBe('listening');
+  });
+
+  it('says a run did not finish when its end event is refused', async () => {
+    const agent = makeAgent({ executionStatus: 'listening' });
+    const apollo = await seed(agent, echo(agent));
+    agentStore.setLocalStatus('task-1', 'listening');
+    global.fetch = jest.fn(refused);
+    const vm = { $notify: jest.fn() };
+    await agentStore.fireEndEvent({
+      apollo, vm, taskRef: 'task-1', goalId: 'goal-1',
+    });
+
+    expect(vm.$notify).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Morning briefing did not finish',
+    }));
+    expect(settled).toEqual([expect.objectContaining({ phase: 'end', ok: false, implicit: false })]);
   });
 });
 

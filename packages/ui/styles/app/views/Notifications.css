@@ -10,6 +10,52 @@
   color: #5f6368;
 }
 
+/* Whether this device can receive any of it: quiet when it can, a card when not. */
+.rn-notifications .rn-notifications__device {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+
+.rn-notifications .rn-notifications__device-icon {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: #4caf50;
+}
+
+.rn-notifications .rn-notifications__device--off {
+  align-items: flex-start;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: #fff3e0;
+}
+
+.rn-notifications .rn-notifications__device--off .rn-notifications__device-icon {
+  font-size: 20px;
+  color: #e65100;
+}
+
+.rn-notifications .rn-notifications__device:not(.rn-notifications__device--off) .rn-notifications__name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rn-notifications .rn-notifications__device-action {
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: #288bd5;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+}
+
 .rn-notifications .rn-notifications__error {
   margin-bottom: 12px;
   font-size: 13px;

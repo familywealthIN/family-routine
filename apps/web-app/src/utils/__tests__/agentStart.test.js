@@ -81,6 +81,16 @@ describe('startAgentWhenReady', () => {
 
   // The reported scenario: the user ticks the routine item and the goal item
   // faster than either request completes.
+  // The store answers `null` for an event that never got through and passes on
+  // the webhook's own refusal; both used to come back as 'fired'.
+  it.each([
+    ['was never answered', null],
+    ['was refused', { ok: false, status: 500 }],
+  ])('reports a start event that %s', async (label, result) => {
+    const deps = makeDeps({ fire: jest.fn().mockResolvedValue(result) });
+    expect(await startAgentWhenReady(deps)).toBe('failed');
+  });
+
   it('waits on a temp id, shows "Agent waiting", then fires with the real id', async () => {
     let goalId = 'temp-1699-day';
     const deps = makeDeps({ readGoalId: () => goalId });

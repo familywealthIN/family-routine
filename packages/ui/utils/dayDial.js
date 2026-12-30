@@ -506,6 +506,43 @@ export function maxPointsFor(routines, editingId = '') {
 }
 
 /**
+ * How many points the other routines could give up between them. Each keeps at
+ * least POINTS_MIN, the same floor its own stepper has.
+ *
+ * @param {Array} routines
+ * @param {string} [editingId]
+ * @returns {number}
+ */
+export function freeablePoints(routines, editingId = '') {
+  return (Array.isArray(routines) ? routines : [])
+    .filter((item) => item && !(editingId && String(item.id) === String(editingId)))
+    .reduce((sum, item) => sum + Math.max(0, (Number(item.points) || 0) - POINTS_MIN), 0);
+}
+
+/**
+ * A split that frees `need` points: one point at a time off whichever routine is
+ * worth the most at that moment, so the big ones shrink towards each other and a
+ * small one is only touched once nothing bigger is left. Takes what there is
+ * when `need` is more than the routines have.
+ *
+ * @param {Array} routines - the ones that may be lowered
+ * @param {number} need
+ * @returns {Object} routine id -> the points it keeps, changed routines only
+ */
+export function takePoints(routines, need) {
+  const left = (Array.isArray(routines) ? routines : [])
+    .filter(Boolean)
+    .map((item) => ({ id: String(item.id), points: Number(item.points) || 0 }));
+  const kept = {};
+  for (let n = Math.min(need, freeablePoints(routines)); n > 0; n -= 1) {
+    const biggest = left.reduce((best, item) => (item.points > best.points ? item : best));
+    biggest.points -= 1;
+    kept[biggest.id] = biggest.points;
+  }
+  return kept;
+}
+
+/**
  * Swap a step with its neighbour. Out of range is a no-op that returns the SAME
  * array reference, so a caller can tell "nothing moved" without comparing
  * contents — which is what keeps the ↑ on the first row from flashing it.
@@ -561,5 +598,7 @@ export default {
   clampPoints,
   remainingPoints,
   maxPointsFor,
+  freeablePoints,
+  takePoints,
   moveStep,
 };
