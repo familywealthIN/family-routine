@@ -142,6 +142,7 @@ export default {
       // card); empty falls back to the clock-current routine.
       this.aiSearchTaskRef = (payload && payload.taskRef) || '';
     });
+    eventBus.$on(EVENTS.AGENT_RUN_FINISHED, this.onAgentRunFinished);
 
     // Coming back no longer reloads the app. It used to after 15 minutes away,
     // so most opens started from nothing: scripts, cache restore, sign-in
@@ -167,12 +168,23 @@ export default {
   },
   beforeDestroy() {
     document.removeEventListener('visibilitychange', this.handleAppVisibility);
+    eventBus.$off(EVENTS.AGENT_RUN_FINISHED, this.onAgentRunFinished);
     uninstallSwipeDismiss();
   },
   methods: {
     clearToast,
     onAgentResultInput(open) {
       if (!open) this.$agent.closeResultModal();
+    },
+    /** Whichever device started the run, and whichever page this one is on. */
+    onAgentRunFinished({ name }) {
+      this.$notify({
+        title: 'Agent finished',
+        text: `Agent action for "${name}" complete`,
+        group: 'notify',
+        type: 'success',
+        duration: 3000,
+      });
     },
     /**
      * A page other than Home was built for the day it opened on. Home rolls

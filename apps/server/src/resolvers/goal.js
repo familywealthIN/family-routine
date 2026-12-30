@@ -31,6 +31,7 @@ const { RoutineModel } = require('../schema/RoutineSchema');
 const { buildStimuliForRoutineItem } = require('./routine');
 const { threshold } = require('../utils/getProgressReport');
 const { deriveGoalItemStatus } = require('../utils/goalItemStatus');
+const { signalAgentDelivery } = require('../utils/agentRunWrites');
 const { collectPeriodCriteria, buildMilestoneDays, evaluateAutoComplete } = require('../utils/goalCompletionCriteria');
 
 /** searchGoals: the periods it can narrow to, and the most items one call returns. */
@@ -1806,8 +1807,21 @@ const mutation = {
           email,
         },
       ).exec();
+      const item = goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
 
-      return goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
+      // Every edit sends both fields back, so only a new value is news.
+      if (contribution !== undefined && contribution !== sourceItem.contribution) {
+        await signalAgentDelivery(context, {
+          email, goal, item, field: 'contribution',
+        });
+      }
+      if (reward !== undefined && reward !== sourceItem.reward) {
+        await signalAgentDelivery(context, {
+          email, goal, item, field: 'reward',
+        });
+      }
+
+      return item;
     },
   },
   updateGoalItemContribution: {
@@ -1838,7 +1852,13 @@ const mutation = {
         'goalItems._id': id,
       }).exec();
 
-      return goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
+      const item = goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
+
+      await signalAgentDelivery(context, {
+        email, goal, item, field: 'contribution',
+      });
+
+      return item;
     },
   },
   updateGoalItemReward: {
@@ -1869,7 +1889,13 @@ const mutation = {
         'goalItems._id': id,
       }).exec();
 
-      return goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
+      const item = goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
+
+      await signalAgentDelivery(context, {
+        email, goal, item, field: 'reward',
+      });
+
+      return item;
     },
   },
   deleteGoal: {
@@ -2149,7 +2175,13 @@ const mutation = {
         },
       ).exec();
 
-      return goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
+      const item = goal.goalItems.find((aGoalItem) => aGoalItem.id === id);
+
+      await signalAgentDelivery(context, {
+        email, goal, item, field: 'contribution',
+      });
+
+      return item;
     },
   },
   markGoalItemReady: {

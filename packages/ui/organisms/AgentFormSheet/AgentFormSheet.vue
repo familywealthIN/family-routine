@@ -188,11 +188,15 @@ export default {
     },
     fields() {
       return [
-        { key: 'startEvent', label: 'START EVENT', hint: 'Fires when the routine is ticked.' },
+        {
+          key: 'startEvent',
+          label: 'START EVENT',
+          hint: `Fires when the routine is ticked. An agent given ${GOAL_ID_PLACEHOLDER} is done when it writes the goal's Description.`,
+        },
         {
           key: 'endEvent',
           label: 'END EVENT · OPTIONAL',
-          hint: 'Optional. Leave empty and the agent finishes once start returns 200.',
+          hint: 'Optional. It is done when the agent writes the goal\'s Reward. Leave empty and the agent finishes after the start.',
         },
       ];
     },

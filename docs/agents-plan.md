@@ -59,6 +59,35 @@ Once all task-goals are complete, using the same completion trigger mechanism cu
 * If the response is HTML, show it in a large iframe modal on desktop and a drawer on mobile.
 * If the response is JSON, show a simple completion message indicating that the agent action for the routine has finished.
 
+### One run, every device
+
+The run lives on the server, in the agent document's `run`, so a phone, a tablet and a browser show the same agent working, listening, finished, failed or stalled. A device keeps its own badge only for what the server does not know: a start still waiting for its goal item, or a start the server could not be told about.
+
+| `run` field | Meaning |
+| --- | --- |
+| `day` | The user's day the run belongs to (`DD-MM-YYYY`). An earlier day's run is history: the agent reads idle. |
+| `phase` | `start` or `end`: which event went out last. `cancelled` after a cancel. |
+| `goalId` | The goal item the webhook was given, so any device can send the end event. |
+| `visible` | Whether the user asked for the run (Start Agent). A run a tick opened shows no badge anywhere. |
+| `startedAt`, `answeredAt` | When that event went out, and when its webhook answered. |
+| `descriptionAt`, `rewardAt` | When the agent wrote the Description and the Reward. |
+
+**The agent says it is done by writing its goal item.** A webhook usually answers before the work is done, so for an event that carries `{{ goal_id }}` the answer alone does not move the run on:
+
+| The agent writes | Goal item field | The run becomes |
+| --- | --- | --- |
+| the **Description** | `contribution` | `listening`: the start event's work is done (`finished` when there is no end event) |
+| the **Reward** | `reward` | `finished`: the end event's work is done |
+
+* The four mutations that write those fields (`updateGoalItem`, `updateGoalItemContribution`, `updateGoalItemReward`, `autosaveGoalContribution`) call `signalAgentDelivery` (`apps/server/src/utils/agentRunWrites.js`). MCP `graphql_query` goes through them too.
+* The item counts when it is the run's `goalId`, or any of that routine's items on the run's day.
+* The Description is also the user's own notes, so one typed in the app (a request with an `Origin` header) says nothing about the agent.
+* An event without `{{ goal_id }}` does not tell its agent where to write, so its webhook's answer still counts. So does an answer that is itself the HTML result, and an agent that never writes: after 10 minutes (`AGENT_SIGNAL_MS`) the run is read by its answer. An end event nobody answered in that time is `stalled`, and any device can send it again.
+
+`beginAgentEvent` records an event before its webhook is called. For the end event that is also a claim: a second device that tries within 5 minutes gets a 409 and sends nothing, so the end event goes out once.
+
+Open devices ask which agents changed every 10 seconds while an agent works and every 30 seconds otherwise, and at once when they come back into view (`apps/web-app/src/services/agentRunSync.js`). A server that does not know `run` yet gets the queries it understands, and the app then behaves as before: badges per device.
+
 ## Data and extension model
 
 The `agents` collection should remain lightweight, but it must include enough structure to support future expansion. At minimum, the model should cover:

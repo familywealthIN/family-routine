@@ -227,6 +227,7 @@ describe('RoutineFocus READY tag and agent-driven refresh', () => {
     methods.onAgentStatusChanged.call(ctx, { taskRef: 'sw', status: 'listening' });
     methods.onAgentStatusChanged.call(ctx, { taskRef: 'sw', status: 'finished' });
     methods.onAgentStatusChanged.call(ctx, { taskRef: 'sw', status: 'running' });
+    methods.onAgentStatusChanged.call(ctx, { taskRef: 'sw', status: 'firing' });
     expect(refetchGoals).toHaveBeenCalledTimes(2);
     methods.onAgentStatusChanged.call({ isToday: false, refetchGoals }, { status: 'finished' });
     expect(refetchGoals).toHaveBeenCalledTimes(2);
@@ -237,6 +238,14 @@ describe('RoutineFocus READY tag and agent-driven refresh', () => {
     methods.handleRoutineItemCheck.call({ canMaintainPassWait: false, anyAgentLiveToday: true, refetchGoals });
     methods.handleRoutineItemCheck.call({ canMaintainPassWait: false, anyAgentLiveToday: false, refetchGoals });
     expect(refetchGoals).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['running', true], ['listening', true], ['firing', true],
+    ['finished', false], ['stalled', false], ['', false],
+  ])('counts an agent that is "%s" as live: %s', (status, live) => {
+    const ctx = { isToday: true, tasklist: [{ id: 'sw' }], effectiveAgentStatus: () => status };
+    expect(call('anyAgentLiveToday', ctx)).toBe(live);
   });
 });
 
@@ -268,6 +277,16 @@ describe('RoutineFocus effectiveAgentStatus', () => {
   it('promotes listening to finished once a transcript is saved', () => {
     const ctx = vm('listening', [{ taskRef: 'sw', reward: '<p>done</p>' }]);
     ctx.taskAgentEndEventDone = methods.taskAgentEndEventDone.bind(ctx);
+    expect(methods.effectiveAgentStatus.call(ctx, 'sw')).toBe('finished');
+  });
+
+  // The server says this is a new run, so the transcript is the last one's.
+  it('leaves listening alone when the server holds today’s run', () => {
+    const ctx = vm('listening', [{ taskRef: 'sw', reward: '<p>earlier</p>' }]);
+    ctx.taskAgentEndEventDone = methods.taskAgentEndEventDone.bind(ctx);
+    ctx.$agent.knowsRun = (taskRef) => taskRef === 'sw';
+    expect(methods.effectiveAgentStatus.call(ctx, 'sw')).toBe('listening');
+    ctx.$agent.knowsRun = () => false;
     expect(methods.effectiveAgentStatus.call(ctx, 'sw')).toBe('finished');
   });
 
@@ -1388,6 +1407,17 @@ describe('RoutineFocus goal-item page', () => {
     expect(call('goalSheetRewardMeta', resolved())).toBe('');
   });
 
+  it('says when the agent wrote the transcript, where the server knows', () => {
+    const at = (time) => String(new Date(2026, 8, 12, ...time).getTime());
+    const metaFor = (over) => call('goalSheetRewardMeta', resolved({
+      dayGoalItems: [{ ...ITEM, reward: '<p>done</p>' }],
+      $agent: { getByTaskRef: () => ({ name: 'PR Summarizer', lastRunAt: at([9, 5]), ...over }) },
+    }));
+    expect(metaFor({ run: { rewardAt: at([9, 20]) } })).toContain('12 Sep 09:20');
+    expect(metaFor({ run: { rewardAt: null } })).toContain('12 Sep 09:05');
+    expect(metaFor({})).toContain('12 Sep 09:05');
+  });
+
   it('opening a row holds its id; closing clears it', () => {
     const vm = { openGoalItemId: '' };
     methods.openItem.call(vm, { id: 'g9' });
@@ -2199,7 +2229,15 @@ describe('RoutineFocus — the chat runs the agent again', () => {
     expect(vm.postChatEvent).not.toHaveBeenCalled();
   });
 
-  it.each(['running', 'waiting'])('leaves a %s agent alone', (status) => {
+  // The same stall, said by the server's run: another device sent the event.
+  it('retries the end event of a run the server calls stalled', () => {
+    const vm = vmFor({ status: 'stalled' });
+    run(vm);
+    expect(vm.maybeFireAgentEndEvent).toHaveBeenCalledWith('sw');
+    expect(vm.fireAgentWhenReady).not.toHaveBeenCalled();
+  });
+
+  it.each(['running', 'waiting', 'firing'])('leaves a %s agent alone', (status) => {
     const vm = vmFor({ status });
     run(vm);
     expect(vm.fireAgentWhenReady).not.toHaveBeenCalled();

@@ -27,6 +27,7 @@ export default {
       statusFor: agentStore.statusFor,
       markEndEventDue: agentStore.markEndEventDue,
       isStalled: agentStore.isStalled,
+      knowsRun: agentStore.knowsRun,
       clearDayStatuses: agentStore.clearDayStatuses,
       clearResult: agentStore.clearResult,
       openResultModal: agentStore.openResultModal,

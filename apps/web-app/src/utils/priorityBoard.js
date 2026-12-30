@@ -100,11 +100,13 @@ export function routineOrder(tasklist) {
  * Agents are attached to a ROUTINE TASK (`agent.taskRef`), not to a goal item, so
  * a row with no `taskRef` has nothing to hand over and shows no chip at all.
  *
- * A saved transcript (`reward`) wins over any badge — exactly the
- * reward-authoritative override `RoutineFocus.effectiveAgentStatus` applies —
- * because a late START dispatch resolving after the end event would otherwise
- * drag a finished run back to "running". `failed` falls through to `ready` so a
- * failed hand-off can be retried rather than looking permanently busy.
+ * A saved transcript (`reward`) wins over a `listening` badge — the override
+ * `RoutineFocus.effectiveAgentStatus` applies — because a late START dispatch
+ * resolving after the end event would otherwise drag a finished run back to
+ * "running". It does not win over an event that is on its way: that is a new
+ * run, and the transcript is the one before it. `failed` falls through to
+ * `ready` so a failed hand-off can be retried rather than looking permanently
+ * busy.
  *
  * @param {Object} item                  a day goal item
  * @param {Object} statusByTaskRef       $agent.statusByRoutineId
@@ -112,9 +114,10 @@ export function routineOrder(tasklist) {
  */
 export function delegateAgentState(item, statusByTaskRef = {}) {
   if (!item || !item.taskRef) return '';
-  if (item.reward) return 'done';
   const status = statusByTaskRef[item.taskRef] || '';
-  if (status === 'running' || status === 'listening') return 'running';
+  if (status === 'running' || status === 'firing') return 'running';
+  if (item.reward) return 'done';
+  if (status === 'listening') return 'running';
   if (status === 'finished') return 'done';
   return 'ready';
 }

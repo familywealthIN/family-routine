@@ -1,16 +1,19 @@
 import Vue from 'vue';
 import moment from 'moment';
-import { ranToday, AGENT_STALL_MS } from '@routine-notes/ui/constants/agents';
+import { ranToday, agentRunStatus, AGENT_STALL_MS } from '@routine-notes/ui/constants/agents';
 import eventBus, { EVENTS } from '../utils/eventBus';
 import readResponseBody from '../utils/responseBody';
 import {
   AGENTS_QUERY,
+  AGENT_CHANGES_QUERY,
   AGENT_BY_TASK_REF_QUERY,
   ADD_AGENT_MUTATION,
   UPDATE_AGENT_MUTATION,
   DELETE_AGENT_MUTATION,
+  BEGIN_AGENT_EVENT_MUTATION,
   RECORD_AGENT_EXECUTION_MUTATION,
   MARK_GOAL_ITEM_READY_MUTATION,
+  withoutRun,
 } from '../composables/useAgentQueries';
 import { UPDATE_GOAL_ITEM_REWARD_MUTATION } from '../composables/useGoalMutations';
 import {
@@ -28,6 +31,27 @@ const ERROR_MAX = 2048;
 // (resolvers/agent.js). Read off the persisted agent doc, not the day-scoped
 // badge: an implicitly started run has no badge but is still open.
 const RUN_OPEN_STATUSES = ['running', 'listening'];
+
+/**
+ * WHO SAYS WHAT STATE A RUN IS IN
+ * -------------------------------
+ * The server does. Each agent document carries its `run`, and the server moves
+ * it on: when an event is sent (`beginAgentEvent`), when its webhook answers
+ * (`recordAgentExecution`), and when the agent delivers by writing the goal
+ * item's Description or Reward. `adoptRun` puts that on this device's badge
+ * every time an agent is read, and services/agentRunSync.js reads them while the
+ * app is open, so every device shows the same run.
+ *
+ * This device's own word counts in three cases only:
+ *   - 'waiting': nothing was sent yet;
+ *   - the server could not be told (`held`), until its run moves on;
+ *   - `run` is undefined: a server that does not keep runs. Then everything
+ *     works as it did before there was a run to read.
+ */
+const keepsRun = (agent) => !!agent && agent.run !== undefined;
+
+/** The run the server knows for today, or null. */
+const runOfToday = (agent) => (agent && agent.run && ranToday(agent) ? agent.run : null);
 
 const cap = (value, max) => {
   if (typeof value !== 'string') return value;
@@ -62,6 +86,9 @@ const state = Vue.observable({
   // taskRef -> an end-event dispatch this page has on the wire right now. A run
   // mid-dispatch is not stalled, however long it has been due.
   endInFlightByRoutineId: {},
+  // When the runs were last held against the clock (ms epoch). Some of what
+  // `isStalled` says changes only because time passed.
+  clock: 0,
   lastResultByRoutineId: {},
   loading: false,
   error: null,
@@ -76,14 +103,6 @@ const indexAgents = () => {
   state.agentsByTaskRef = map;
 };
 
-const upsertAgent = (agent) => {
-  if (!agent) return;
-  const idx = state.agents.findIndex((a) => a.id === agent.id);
-  if (idx === -1) state.agents.push(agent);
-  else Vue.set(state.agents, idx, agent);
-  indexAgents();
-};
-
 const removeAgentLocal = (id) => {
   state.agents = state.agents.filter((a) => a.id !== id);
   indexAgents();
@@ -95,6 +114,21 @@ const removeAgentLocal = (id) => {
 const STATUS_STORAGE_KEY = 'agent-status-by-day';
 const todayKey = () => moment().format('DD-MM-YYYY');
 const now = () => (typeof Date !== 'undefined' ? Date.now() : 0);
+
+// Where a 'running' badge should resolve to when the server holds the run: it
+// stays as it is until the agent is read again.
+const ON_SERVER = 'server';
+
+// taskRef -> what this device knows about a run and could not tell the server:
+// `seen` is the server's run at that moment, so its next move ends the hold.
+let held = {};
+// taskRef -> begin calls on the wire. The badge already shows what they will
+// say, so a read answered meanwhile must not put it back.
+let beginning = {};
+
+// The badges a page shows while its own dispatch is on the wire. ('firing' is
+// the end event's, on a server that keeps runs.)
+const IN_FLIGHT_STATUSES = ['running', 'firing'];
 
 // Per-task metadata for a 'running' badge: when it started and where it should
 // resolve to. 'running' is an in-flight, page-owned state — the fetch that set
@@ -114,6 +148,7 @@ const persistStatus = () => {
       statuses: state.statusByRoutineId,
       meta: statusMeta,
       endDue: state.endDueByRoutineId,
+      held,
     }));
   } catch (e) {
     // ignore quota / serialization errors — persistence is best-effort
@@ -128,6 +163,7 @@ const rollStatusDay = () => {
   Object.keys(state.statusByRoutineId).forEach((taskRef) => Vue.delete(state.statusByRoutineId, taskRef));
   Object.keys(state.endDueByRoutineId).forEach((taskRef) => Vue.delete(state.endDueByRoutineId, taskRef));
   statusMeta = {};
+  held = {};
   state.statusDay = today;
 };
 
@@ -151,12 +187,12 @@ const clearEndDue = (taskRef) => {
   persistStatus();
 };
 
-// resolveTo is only meaningful for a 'running' status — where the badge should
+// resolveTo is only meaningful for an in-flight status — where the badge should
 // land if this page dies before the dispatch resolves.
 const setStatus = (taskRef, status, resolveTo) => {
   rollStatusDay();
   Vue.set(state.statusByRoutineId, taskRef, status);
-  if (status === 'running') {
+  if (IN_FLIGHT_STATUSES.includes(status)) {
     statusMeta[taskRef] = { at: now(), resolveTo: resolveTo || 'finished' };
   } else {
     delete statusMeta[taskRef];
@@ -179,6 +215,7 @@ const clearDayStatuses = () => {
   Object.keys(state.statusByRoutineId).forEach((taskRef) => Vue.delete(state.statusByRoutineId, taskRef));
   Object.keys(state.endDueByRoutineId).forEach((taskRef) => Vue.delete(state.endDueByRoutineId, taskRef));
   statusMeta = {};
+  held = {};
   state.statusDay = todayKey();
   persistStatus();
 };
@@ -200,6 +237,7 @@ const hydrateStatus = () => {
     if (parsed && parsed.day === todayKey() && parsed.statuses) {
       state.statusDay = parsed.day;
       const meta = parsed.meta || {};
+      held = parsed.held || {};
       // An end event that was already due before the reload is still due: the
       // reload is exactly the session boundary the stall used to hide behind.
       const endDue = parsed.endDue || {};
@@ -222,8 +260,9 @@ const hydrateStatus = () => {
         // so a badge never sticks on 'running' after close/reopen. When the
         // Service Worker completes a dispatch in the background it overwrites
         // this with the real outcome.
-        if (status === 'running') {
-          status = (meta[taskRef] && meta[taskRef].resolveTo) || 'finished';
+        const resolveTo = meta[taskRef] && meta[taskRef].resolveTo;
+        if (IN_FLIGHT_STATUSES.includes(status) && resolveTo !== ON_SERVER) {
+          status = resolveTo || 'finished';
           resolvedAny = true;
         } else if (meta[taskRef]) {
           statusMeta[taskRef] = meta[taskRef];
@@ -244,6 +283,89 @@ const hydrateStatus = () => {
 
 hydrateStatus();
 
+/** Everything about a run that the server changes when it moves on. */
+const runKey = ({ executionStatus, run }) => (run
+  ? [executionStatus, run.phase, run.startedAt, run.answeredAt, run.descriptionAt, run.rewardAt].join('|')
+  : '');
+
+/** Keep this device's badge until the server's run moves (see `held`). */
+const holdBadge = (taskRef, goalId) => {
+  held[taskRef] = { goalId: goalId || null, seen: runKey(state.agentsByTaskRef[taskRef] || {}) };
+  persistStatus();
+};
+
+/** The badge a server run gives: '' when it is not today's, or nobody asked for it. */
+const runBadge = (agent) => {
+  if (!agent.run.visible || !ranToday(agent)) return '';
+  const status = agentRunStatus(agent);
+  if (status === 'running' && agent.run.phase === 'end') return 'firing';
+  return status === 'idle' ? '' : (status || '');
+};
+
+/**
+ * Put the server's run on this device's badge.
+ *
+ * @param {Object} agent
+ * @param {Object} [previous]    the same agent as it was held until now
+ * @param {Object} [opts]
+ * @param {boolean} [opts.quiet] the caller says itself that the run finished
+ */
+const adoptRun = (agent, previous = null, { quiet = false } = {}) => {
+  const { taskRef, run } = agent;
+  if (!taskRef || !run) return;
+
+  const before = previous && previous.run;
+  // The end event is owed to one run, from its start until it is sent.
+  const reopened = before && before.startedAt !== run.startedAt;
+  if (run.phase !== 'start' || reopened || !RUN_OPEN_STATUSES.includes(agent.executionStatus)) {
+    clearEndDue(taskRef);
+  }
+
+  if (before && ['descriptionAt', 'rewardAt'].some((at) => run[at] && run[at] !== before[at])) {
+    eventBus.$emit(EVENTS.AGENT_DELIVERED, { taskRef });
+  }
+
+  const current = statusFor(taskRef);
+  if (beginning[taskRef] || current === 'waiting') return;
+  if (held[taskRef]) {
+    if (held[taskRef].seen === runKey(agent)) return;
+    delete held[taskRef];
+    persistStatus();
+  }
+
+  const next = runBadge(agent);
+  if (next === current) {
+    if (statusMeta[taskRef] && statusMeta[taskRef].resolveTo !== ON_SERVER) {
+      statusMeta[taskRef].resolveTo = ON_SERVER;
+      persistStatus();
+    }
+    return;
+  }
+  if (next) setStatus(taskRef, next, ON_SERVER);
+  else clearStatus(taskRef);
+
+  // A start that is over as soon as it is answered is not news.
+  const delivered = ['listening', 'firing'].includes(current)
+    || (current === 'running' && (run.descriptionAt || run.rewardAt));
+  if (next === 'finished' && delivered && !quiet) {
+    eventBus.$emit(EVENTS.AGENT_RUN_FINISHED, { taskRef, name: agent.name || 'Agent' });
+  }
+};
+
+/** Two answers can arrive in the wrong order. The later write is the one to keep. */
+const isOlder = (agent, than) => !!than && Number(agent.updatedAt) < Number(than.updatedAt);
+
+const upsertAgent = (agent, opts) => {
+  if (!agent) return;
+  const idx = state.agents.findIndex((a) => a.id === agent.id);
+  const previous = idx === -1 ? null : state.agents[idx];
+  if (isOlder(agent, previous)) return;
+  if (idx === -1) state.agents.push(agent);
+  else Vue.set(state.agents, idx, agent);
+  indexAgents();
+  adoptRun(agent, previous, opts);
+};
+
 // Adopt an outcome the Service Worker produced for a dispatch the page couldn't
 // finish (closed mid-flight). Only overwrites a badge that's actually shown —
 // silent/implicit runs stay silent, and a cleared badge stays cleared.
@@ -256,6 +378,8 @@ const applySyncResult = (taskRef, resolvedStatus, createdAt) => {
   if (!taskRef || !resolvedStatus) return;
   // A replay of a dispatch from another day is not about today's trigger.
   if (!isTodayTimestamp(createdAt)) return;
+  // The worker told the server, and that decides (services/agentRunSync.js reads it).
+  if (keepsRun(state.agentsByTaskRef[taskRef])) return;
   if (state.statusDay !== todayKey()) return;
   if (state.statusByRoutineId[taskRef] === undefined) return;
   // Don't regress a task that already reached a terminal state — e.g. its end
@@ -436,20 +560,109 @@ const dispatchEvent = async ({ vm, event, goalId }) => {
   throw new Error(`Unsupported agent event kind: ${kind}`);
 };
 
+const errorText = (err) => {
+  const { message, graphQLErrors, networkError } = err || {};
+  const answered = (networkError && networkError.result && networkError.result.errors) || [];
+  return [message, ...[...(graphQLErrors || []), ...answered].map((e) => e && e.message)].join('\n');
+};
+
+/** A server that does not know `run` refuses the whole document over it. */
+const RUN_UNKNOWN = /Cannot query field "run"/;
+/** The server's answer to an end event that is not this device's to send. */
+const REFUSED = /409:/;
+
+let serverKeepsRuns = true;
+
+/**
+ * Send a document that returns agents: with their run, or without it once the
+ * server has said it knows none. Asking twice is safe for a mutation too, since
+ * a refused document was never carried out.
+ */
+const send = async (apollo, method, options) => {
+  if (serverKeepsRuns) {
+    try {
+      const result = await apollo[method](options);
+      if (!RUN_UNKNOWN.test(errorText({ graphQLErrors: result && result.errors }))) return result;
+    } catch (err) {
+      if (!RUN_UNKNOWN.test(errorText(err))) throw err;
+    }
+    serverKeepsRuns = false;
+  }
+  const key = method === 'query' ? 'query' : 'mutation';
+  return apollo[method]({ ...options, [key]: withoutRun(options[key]) });
+};
+
 const recordExecution = async (apollo, variables) => {
   if (!apollo) return null;
-  const { data } = await apollo.mutate({
+  const { data } = await send(apollo, 'mutate', {
     mutation: RECORD_AGENT_EXECUTION_MUTATION,
     variables,
   });
   return data && data.recordAgentExecution;
 };
 
-// Record a run as open, with no counters: the outcome is recorded separately.
-const openRun = async (apollo, agent, status = 'running') => {
+/**
+ * Whether the run's end event has already gone out, from any device. One that
+ * nobody answered for long enough has stalled, and may be sent again.
+ */
+const endAlreadySent = (agent) => !!agent.run && agent.run.phase === 'end'
+  && agentRunStatus(agent) !== 'stalled';
+
+/** Record how an event ended. False when the server could not be told. */
+const saveOutcome = async (apollo, variables) => {
+  try {
+    const updated = await recordExecution(apollo, variables);
+    upsertAgent(updated);
+    return !!updated;
+  } catch (err) {
+    // The webhook has answered; only the bookkeeping failed. Calling that a
+    // failed event would offer to send one that already went out.
+    console.warn('[agentStore] could not record the outcome', err);
+    return false;
+  }
+};
+
+/** Tell the server an event is about to be sent. Returns the agent, now running. */
+const beginEvent = async (apollo, agent, { phase, goalId, visible }) => {
+  const { taskRef } = agent;
+  beginning[taskRef] = (beginning[taskRef] || 0) + 1;
+  try {
+    const { data } = await apollo.mutate({
+      mutation: BEGIN_AGENT_EVENT_MUTATION,
+      variables: {
+        id: agent.id, phase, day: todayKey(), goalId: goalId || null, visible,
+      },
+    });
+    return data && data.beginAgentEvent;
+  } finally {
+    beginning[taskRef] -= 1;
+  }
+};
+
+/**
+ * Claim the end event, so that no other device sends it too. True when it is
+ * this device's to send, 'refused' when it is not, false when the server could
+ * not be asked.
+ */
+const claimEnd = async (apollo, agent, { goalId, visible }) => {
+  try {
+    const updated = await beginEvent(apollo, agent, { phase: 'end', goalId, visible });
+    upsertAgent(updated);
+    return !!updated;
+  } catch (err) {
+    if (REFUSED.test(errorText(err))) return 'refused';
+    console.warn('[agentStore] could not claim the end event', err);
+    return false;
+  }
+};
+
+// Open the run on the server, with no counters: the outcome is recorded separately.
+const openRun = async (apollo, agent, { goalId, visible, status = 'running' }) => {
   if (!apollo || !agent) return false;
   try {
-    const updated = await recordExecution(apollo, { id: agent.id, status });
+    const updated = keepsRun(agent)
+      ? await beginEvent(apollo, agent, { phase: 'start', goalId, visible })
+      : await recordExecution(apollo, { id: agent.id, status });
     if (updated) upsertAgent(updated);
     // A run that has just opened owes no end event yet, so an earlier run's due
     // stamp must not make this one read stalled the moment it starts.
@@ -461,18 +674,31 @@ const openRun = async (apollo, agent, status = 'running') => {
   }
 };
 
+/** The server refused what this device knew: take its word for the run. */
+const readAgain = (apollo, taskRef) => {
+  delete held[taskRef];
+  // eslint-disable-next-line no-use-before-define
+  return actions.fetchByTaskRef(apollo, taskRef);
+};
+
 const actions = {
   async fetchAll(apollo) {
     if (!apollo) return [];
     state.loading = true;
     state.error = null;
     try {
-      const { data } = await apollo.query({
+      const { data, errors } = await send(apollo, 'query', {
         query: AGENTS_QUERY,
         fetchPolicy: 'network-only',
       });
-      state.agents = (data && data.agents) ? data.agents : [];
+      const read = data && data.agents;
+      // A refused read is not an empty list: keep the agents already here.
+      if (!read && errors && errors.length) throw errors[0];
+      const before = {};
+      state.agents.forEach((agent) => { before[agent.id] = agent; });
+      state.agents = (read || []).map((agent) => (isOlder(agent, before[agent.id]) ? before[agent.id] : agent));
       indexAgents();
+      state.agents.forEach((agent) => adoptRun(agent, before[agent.id]));
       return state.agents;
     } catch (err) {
       state.error = err;
@@ -486,7 +712,7 @@ const actions = {
   async fetchByTaskRef(apollo, taskRef) {
     if (!apollo || !taskRef) return null;
     try {
-      const { data } = await apollo.query({
+      const { data } = await send(apollo, 'query', {
         query: AGENT_BY_TASK_REF_QUERY,
         variables: { taskRef },
         fetchPolicy: 'network-only',
@@ -503,12 +729,49 @@ const actions = {
     }
   },
 
+  /**
+   * Catch up with what other devices and the agents themselves have done.
+   *
+   * Asks only which agents changed, since this runs every few seconds while an
+   * agent works, and reads them when one did. When none did, time has still
+   * passed, and a run waits for its agent only so long.
+   */
+  async sync(apollo) {
+    if (!apollo || !serverKeepsRuns) return false;
+    let changes;
+    try {
+      const { data } = await apollo.query({ query: AGENT_CHANGES_QUERY, fetchPolicy: 'no-cache' });
+      changes = data && data.agents;
+    } catch (err) {
+      return false;
+    }
+    if (!changes) return false;
+    const here = {};
+    state.agents.forEach((agent) => { here[agent.id] = agent.updatedAt; });
+    const same = changes.length === state.agents.length
+      && changes.every(({ id, updatedAt }) => here[id] === updatedAt);
+    if (!same) await actions.fetchAll(apollo);
+    else state.agents.forEach((agent) => adoptRun(agent, agent));
+    state.clock = now();
+    return true;
+  },
+
+  /** Whether an agent is at work right now, on any device. */
+  hasRunInProgress() {
+    return state.agents.some((agent) => runOfToday(agent) && agentRunStatus(agent) === 'running');
+  },
+
+  /** Whether the server knows today's run of this routine's agent. */
+  knowsRun(taskRef) {
+    return !!runOfToday(state.agentsByTaskRef[taskRef]);
+  },
+
   getByTaskRef(taskRef) {
     return state.agentsByTaskRef[taskRef] || null;
   },
 
   async add(apollo, input) {
-    const { data } = await apollo.mutate({
+    const { data } = await send(apollo, 'mutate', {
       mutation: ADD_AGENT_MUTATION,
       variables: {
         name: input.name,
@@ -523,7 +786,7 @@ const actions = {
   },
 
   async update(apollo, id, patch) {
-    const { data } = await apollo.mutate({
+    const { data } = await send(apollo, 'mutate', {
       mutation: UPDATE_AGENT_MUTATION,
       variables: {
         id,
@@ -553,6 +816,8 @@ const actions = {
   // 'waiting' badge whose goal item never materialised.
   clearLocalStatus(taskRef) {
     clearStatus(taskRef);
+    const agent = state.agentsByTaskRef[taskRef];
+    if (agent) adoptRun(agent, agent);
   },
 
   /**
@@ -566,7 +831,15 @@ const actions = {
     const agent = state.agentsByTaskRef[taskRef];
     if (!agent || !RUN_OPEN_STATUSES.includes(statusFor(taskRef))) return false;
     if (RUN_OPEN_STATUSES.includes(agent.executionStatus) && ranToday(agent)) return false;
-    return openRun(apollo, agent, 'listening');
+    if (!keepsRun(agent)) return openRun(apollo, agent, { status: 'listening' });
+
+    // A badge the server gave says nothing the server does not know.
+    const run = runOfToday(agent);
+    if (run && !held[taskRef]) return false;
+    const { goalId } = held[taskRef] || {};
+    const opened = await openRun(apollo, agent, { goalId, visible: true });
+    if (opened) await saveOutcome(apollo, { id: agent.id, status: 'listening', incrementSuccess: 1 });
+    return opened;
   },
 
   /** Today's badge for a task ('' when none, or when it was set another day). */
@@ -605,6 +878,7 @@ const actions = {
     // silently and clears any stale badge so nothing flashes. Setting a status
     // is what marks the task "visible" — persisted, so it survives reload.
     const visible = !implicit;
+    const kept = keepsRun(agent);
     const hasEnd = !!(agent.endEvent && agent.endEvent.value);
     // Read before the run is opened below, which stamps today on the agent.
     const again = ranToday(agent);
@@ -631,7 +905,20 @@ const actions = {
     // (or the app being closed meanwhile) used to leave the server on
     // yesterday's run: this device's badge said "listening" while the end
     // event, which the server gates on a run opened today, was refused.
-    await openRun(apollo, agent);
+    const opened = await openRun(apollo, agent, { goalId, visible });
+    if (kept && !opened) holdBadge(taskRef, goalId);
+    // Record how it ended and show it. A server that keeps runs answers with
+    // the run as it stands, which may well be 'running' still: the webhook has
+    // answered, the agent has not delivered. Otherwise `status` is the badge.
+    const settle = async (status, outcome) => {
+      // A start the server missed is told now, or the outcome would be booked
+      // on the run before this one.
+      const known = opened || !kept || await openRun(apollo, agent, { goalId, visible });
+      const saved = known && await saveOutcome(apollo, { id: agent.id, ...outcome });
+      if (kept && saved) return;
+      show(status);
+      if (kept) holdBadge(taskRef, goalId);
+    };
     try {
       const result = await dispatchEvent({
         vm, event: stripGraphqlMeta(agent.startEvent), goalId,
@@ -649,23 +936,14 @@ const actions = {
         ? cap(resultData, RESULT_BODY_MAX)
         : cap(JSON.stringify(resultData == null ? null : resultData), RESULT_BODY_MAX);
 
-      try {
-        const updated = await recordExecution(apollo, {
-          id: agent.id,
-          status: recordedStatus(visible, ok, nextStatus),
-          lastResultType: resultType || null,
-          lastResultBody,
-          lastError: ok ? null : cap((result && result.statusText) || 'Start event failed', ERROR_MAX),
-          incrementSuccess: ok ? 1 : 0,
-          incrementFailure: ok ? 0 : 1,
-        });
-        if (updated) upsertAgent(updated);
-      } catch (err) {
-        // The webhook has answered; only the bookkeeping failed. Calling that
-        // a failed start would offer to send an event that already went out.
-        console.warn('[agentStore] could not record the start', err);
-      }
-      show(nextStatus);
+      await settle(nextStatus, {
+        status: recordedStatus(visible, ok, nextStatus),
+        lastResultType: resultType || null,
+        lastResultBody,
+        lastError: ok ? null : cap((result && result.statusText) || 'Start event failed', ERROR_MAX),
+        incrementSuccess: ok ? 1 : 0,
+        incrementFailure: ok ? 0 : 1,
+      });
       settleEvent(vm, {
         taskRef, agent, phase: 'start', ok, visible, again, result,
       });
@@ -690,16 +968,14 @@ const actions = {
     } catch (err) {
       console.error('[agentStore.fireStartEventIfPresent]', err);
       settleJob();
-      show('failed');
-      settleEvent(vm, {
-        taskRef, agent, phase: 'start', ok: false, visible, again,
-      });
-      await recordExecution(apollo, {
-        id: agent.id,
+      await settle('failed', {
         status: visible ? 'failed' : 'idle',
         lastError: cap(err.message || 'Start event error', ERROR_MAX),
         incrementFailure: 1,
-      }).catch(() => {});
+      });
+      settleEvent(vm, {
+        taskRef, agent, phase: 'start', ok: false, visible, again,
+      });
       return null;
     }
   },
@@ -707,7 +983,7 @@ const actions = {
   /**
    * Whether an end event would actually go on the wire for this routine.
    *
-   * The same three refusals `fireEndEvent` applies, readable BEFORE the call.
+   * The same refusals `fireEndEvent` applies, readable BEFORE the call.
    * It exists because the caller has to decide whether to say anything: the
    * page used to post "All tasks complete — end event firing" and start the
    * bolt animation before dispatching, then swallow a `null` return, so a
@@ -722,7 +998,7 @@ const actions = {
     const agent = state.agentsByTaskRef[taskRef];
     if (!agent || !agent.endEvent || !agent.endEvent.value) return false;
     if (!RUN_OPEN_STATUSES.includes(agent.executionStatus)) return false;
-    return !!ranToday(agent);
+    return !!ranToday(agent) && !endAlreadySent(agent);
   },
 
   async fireEndEvent({
@@ -739,32 +1015,46 @@ const actions = {
     // ...and only a run TODAY's trigger opened. A run left listening yesterday
     // is history: today's ticks must not close it (a new day starts idle).
     if (!ranToday(agent)) return null;
+    // ...and only once, from whichever device got there first.
+    if (endAlreadySent(agent)) return null;
 
-    // Badges only for agents the user explicitly started — detected by the
-    // presence of a (persisted) status like "listening". An agent that
-    // auto-started on Start Task has no status, so its end event runs silently.
-    // Because status is persisted, this still shows running/done after the app
-    // was closed and reopened while the agent was listening.
-    const visible = isStatusVisible(taskRef);
+    // Badges only for agents the user explicitly started. The run says so, on
+    // any device; where the server does not know it, the presence of a
+    // (persisted) status like "listening" does. An agent that auto-started on
+    // Start Task has no status, so its end event runs silently.
+    const kept = keepsRun(agent);
+    const run = held[taskRef] ? null : runOfToday(agent);
+    const visible = run ? !!run.visible : isStatusVisible(taskRef);
+    const goal = goalId || (run && run.goalId);
     const show = (s) => { if (visible) setStatus(taskRef, s); };
 
-    // While the end event is in flight the badge shows "running" (not
-    // "listening") — same as the start-event dispatch. If the page dies now, a
-    // reopen resolves it to 'finished'.
-    if (visible) setStatus(taskRef, 'running', 'finished');
-    // Same background-sync safety net as the start event.
-    const jobIdP = visible
-      ? enqueueDispatchJob({
-        taskRef, agent, event: agent.endEvent, phase: 'end', hasEnd: false, goalId,
-      })
-      : Promise.resolve(null);
+    // While the end event is in flight the badge says so, not "listening" —
+    // same as the start-event dispatch. If the page dies now, a reopen resolves
+    // it to 'finished'.
+    if (visible) setStatus(taskRef, kept ? 'firing' : 'running', 'finished');
+    let jobIdP = Promise.resolve(null);
     const settleJob = () => jobIdP.then((jid) => (jid ? settleAgentJob(jid) : null)).catch(() => {});
     // A dispatch on the wire is not a stall, so the stall verdict reads this
     // for as long as the webhook is answering (D-13).
     Vue.set(state.endInFlightByRoutineId, taskRef, true);
     try {
+      if (kept) {
+        const claim = await claimEnd(apollo, agent, { goalId: goal, visible });
+        if (claim === 'refused') {
+          await readAgain(apollo, taskRef);
+          return null;
+        }
+        // The server could not be asked. The end event is still owed.
+        if (!claim) holdBadge(taskRef, goal);
+      }
+      // Same background-sync safety net as the start event.
+      if (visible) {
+        jobIdP = enqueueDispatchJob({
+          taskRef, agent, event: agent.endEvent, phase: 'end', hasEnd: false, goalId: goal,
+        });
+      }
       const result = await dispatchEvent({
-        vm, event: stripGraphqlMeta(agent.endEvent), goalId,
+        vm, event: stripGraphqlMeta(agent.endEvent), goalId: goal,
       });
       settleJob();
       const ok = result && (result.ok !== false);
@@ -793,7 +1083,12 @@ const actions = {
         // to protect. Tell the user instead of failing silently, and stop
         // short of the transcript a refused close never earned.
         console.warn('[agentStore.fireEndEvent] execution not recorded', err);
-        show(ok ? 'finished' : 'failed');
+        if (kept && REFUSED.test(errorText(err))) {
+          await readAgain(apollo, taskRef);
+        } else {
+          show(ok ? 'finished' : 'failed');
+          if (kept) holdBadge(taskRef, goal);
+        }
         if (vm && vm.$notify) {
           vm.$notify({
             title: 'Agent run not recorded',
@@ -805,29 +1100,34 @@ const actions = {
         }
         return null;
       }
-      if (updated) upsertAgent(updated);
+      const sentHtml = resultType === 'html' && typeof resultData === 'string';
+      // The modal below is how this device hears that an HTML run finished.
+      upsertAgent(updated, { quiet: sentHtml });
       // Leaves the badge on "Agent done" (persisted, day-scoped) as the final
-      // visible state.
-      show(ok ? 'finished' : 'failed');
+      // visible state. A server that keeps runs has just said where it stands:
+      // an agent that reports through the Reward is still working.
+      if (!kept) show(ok ? 'finished' : 'failed');
       settleEvent(vm, {
         taskRef, agent, phase: 'end', ok, visible, result,
       });
 
+      // Said by the run itself when it has a badge (AGENT_RUN_FINISHED).
+      const finishedHere = !kept || (!visible && !!updated && updated.executionStatus === 'finished');
       if (ok) {
-        if (resultType === 'html' && typeof resultData === 'string') {
+        if (sentHtml) {
           const html = cap(resultData, RESULT_BODY_MAX);
           setResult(taskRef, { type: 'html', body: html });
           actions.openResultModal(taskRef);
           // Persist the transcript onto the goal item's reward so it survives an
           // app close and can be re-opened later (the transcript button); a
           // non-empty reward also signals the end event completed.
-          if (goalId && !String(goalId).startsWith('temp-')) {
+          if (goal && !String(goal).startsWith('temp-')) {
             apollo.mutate({
               mutation: UPDATE_GOAL_ITEM_REWARD_MUTATION,
-              variables: { id: goalId, reward: html },
+              variables: { id: goal, reward: html },
             }).catch((e) => console.warn('[agentStore.fireEndEvent] persist reward failed', e));
           }
-        } else if (vm && vm.$notify) {
+        } else if (finishedHere && vm && vm.$notify) {
           vm.$notify({
             title: 'Agent finished',
             text: `Agent action for "${agent.name}" complete`,
@@ -842,16 +1142,19 @@ const actions = {
     } catch (err) {
       console.error('[agentStore.fireEndEvent]', err);
       settleJob();
-      show('failed');
-      settleEvent(vm, {
-        taskRef, agent, phase: 'end', ok: false, visible,
-      });
-      await recordExecution(apollo, {
+      const saved = await saveOutcome(apollo, {
         id: agent.id,
         status: visible ? 'failed' : 'idle',
         lastError: cap(err.message || 'End event error', ERROR_MAX),
         incrementFailure: 1,
-      }).catch(() => {});
+      });
+      if (!kept || !saved) {
+        show('failed');
+        if (kept) holdBadge(taskRef, goal);
+      }
+      settleEvent(vm, {
+        taskRef, agent, phase: 'end', ok: false, visible,
+      });
       return null;
     } finally {
       Vue.delete(state.endInFlightByRoutineId, taskRef);
@@ -876,24 +1179,29 @@ const actions = {
    * four days while the top bar said `hearing` and /agents said "live now"
    * (D-13). Derived, never stored: the only new state is the day-scoped due
    * stamp this reads.
+   *
+   * An end event that did go out, from this device or another, and that nobody
+   * answered is the same state one step later, and the run itself says so.
    */
   isStalled(taskRef, at = undefined) {
-    if (!taskRef || state.statusDay !== todayKey()) return false;
-    const dueAt = state.endDueByRoutineId[taskRef];
-    if (!dueAt) return false;
-    if (state.endInFlightByRoutineId[taskRef]) return false;
+    if (!taskRef || state.endInFlightByRoutineId[taskRef]) return false;
     const agent = state.agentsByTaskRef[taskRef];
-    if (!agent || agent.executionStatus !== 'listening' || !ranToday(agent)) return false;
-    return ((at === undefined ? now() : at) - dueAt) >= AGENT_STALL_MS;
+    if (!agent || !ranToday(agent)) return false;
+    // `clock` is what makes a computed that asks this ask again.
+    const ref = at === undefined ? Math.max(state.clock, now()) : at;
+    if (agentRunStatus(agent, ref) === 'stalled') return true;
+    if (state.statusDay !== todayKey() || agent.executionStatus !== 'listening') return false;
+    const dueAt = state.endDueByRoutineId[taskRef];
+    return !!dueAt && ref - dueAt >= AGENT_STALL_MS;
   },
 
   /**
    * Put a stalled run's end event back on the wire. Deliberately the SAME
    * dispatch `fireEndEvent` performs — a second mechanism would be a second
    * owner of the close — with one extra refusal: `{{ goal_id }}` is substituted
-   * from the day's goal item, which only the home screen holds, so retrying
-   * from the Agents page would otherwise call a URL with the literal
-   * placeholder in it.
+   * from the day's goal item, which only the home screen and the run hold, so
+   * retrying a run that does not name it from the Agents page would otherwise
+   * call a URL with the literal placeholder in it.
    */
   retryStalledRun({
     apollo, vm, taskRef, goalId,
@@ -902,7 +1210,8 @@ const actions = {
     const agent = state.agentsByTaskRef[taskRef];
     if (!agent) return Promise.resolve(null);
     const value = (agent.endEvent && agent.endEvent.value) || '';
-    if (!goalId && GOAL_ID_PATTERN.test(value)) {
+    const goal = goalId || (runOfToday(agent) || {}).goalId;
+    if (!goal && GOAL_ID_PATTERN.test(value)) {
       if (vm && vm.$notify) {
         vm.$notify({
           title: 'Retry this one from Home',
@@ -915,7 +1224,7 @@ const actions = {
       return Promise.resolve(null);
     }
     return actions.fireEndEvent({
-      apollo, vm, taskRef, goalId,
+      apollo, vm, taskRef, goalId: goal,
     });
   },
 
@@ -942,6 +1251,7 @@ const actions = {
       return false;
     }
     clearEndDue(taskRef);
+    delete held[taskRef];
     clearStatus(taskRef);
     return true;
   },
@@ -962,6 +1272,9 @@ const actions = {
     state.loading = false;
     state.error = null;
     state.resultModalRoutineId = null;
+    state.clock = 0;
+    beginning = {};
+    serverKeepsRuns = true;
     clearDayStatuses();
   },
 };

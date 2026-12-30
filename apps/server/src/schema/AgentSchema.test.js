@@ -138,6 +138,29 @@ describe('AgentSchema at-rest encryption hooks', () => {
     expect(enc.decrypt(update.$set.lastError)).toBe('boom');
   });
 
+  // The run is what other devices read; it holds nothing private.
+  it('keeps the run as it is through a save and an update', async () => {
+    const { decryptAgentDocs } = require('./AgentSchema');
+    const startedAt = new Date('2026-11-11T09:00:00Z');
+    const run = {
+      day: '11-11-2026', phase: 'start', goalId: 'g1', visible: true, startedAt,
+    };
+    const agent = newAgent();
+    expect(agent.run).toBeFalsy();
+    agent.run = run;
+    const saved = await agent.save();
+    expect(stored.run).toMatchObject(run);
+    expect(saved.run.toObject ? saved.run.toObject() : saved.run).toMatchObject(run);
+
+    const update = { $set: { executionStatus: 'listening', 'run.descriptionAt': startedAt } };
+    encryptAgentUpdate.call({ getUpdate: () => update }, () => {});
+    expect(update.$set).toEqual({ executionStatus: 'listening', 'run.descriptionAt': startedAt });
+
+    const doc = { name: enc.encrypt('N'), run: { ...run } };
+    decryptAgentDocs(doc);
+    expect(doc.run).toEqual(run);
+  });
+
   it('reads tolerate plaintext rows left by older writes', async () => {
     const { decryptAgentDocs } = require('./AgentSchema');
     const doc = { name: enc.encrypt('N'), lastResultBody: 'plain body', startEvent: { kind: 'url', value: 'https://x.y' } };

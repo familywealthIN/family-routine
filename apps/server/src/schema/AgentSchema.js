@@ -2,6 +2,7 @@ const {
   GraphQLID,
   GraphQLString,
   GraphQLInt,
+  GraphQLBoolean,
   GraphQLObjectType,
   GraphQLInputObjectType,
 } = require('graphql');
@@ -11,6 +12,7 @@ const { encryption, ENCRYPTION_FIELDS } = require('../utils/encryption');
 
 const EVENT_KINDS = ['url', 'curl', 'notify', 'log'];
 const STATUSES = ['idle', 'running', 'listening', 'finished', 'failed'];
+const RUN_PHASES = ['start', 'end', 'cancelled'];
 const RESULT_TYPES = ['html', 'json'];
 const RESULT_BODY_MAX = 65536;
 const ERROR_MAX = 2048;
@@ -18,6 +20,29 @@ const ERROR_MAX = 2048;
 const EventConfigSchema = new mongoose.Schema({
   kind: { type: String, enum: EVENT_KINDS, required: true },
   value: { type: String, required: true },
+}, { _id: false });
+
+/**
+ * The run `executionStatus` is about, so every device can tell whether it is
+ * today's, whether the user asked for it, and what it is waiting for. The rules
+ * are in utils/agentRun.js. Null for a run opened by an app that predates it.
+ */
+const AgentRunSchema = new mongoose.Schema({
+  /** The user's own day, DD-MM-YYYY: the server cannot know their time zone. */
+  day: { type: String, default: null },
+  /** The goal item the agent was asked to write to. */
+  goalId: { type: String, default: null },
+  /** Started with Start Agent, not by an ordinary tick. Only these get a badge. */
+  visible: { type: Boolean, default: false },
+  phase: { type: String, enum: RUN_PHASES },
+  /** This phase's event was sent, and its webhook answered. */
+  startedAt: { type: Date, default: null },
+  answeredAt: { type: Date, default: null },
+  /** The agent delivered: it wrote the goal item's Description, its Reward. */
+  descriptionAt: { type: Date, default: null },
+  rewardAt: { type: Date, default: null },
+  /** This phase is already in successCount / failureCount. */
+  counted: { type: Boolean, default: false },
 }, { _id: false });
 
 const AgentSchema = new mongoose.Schema({
@@ -31,6 +56,7 @@ const AgentSchema = new mongoose.Schema({
     enum: STATUSES,
     default: 'idle',
   },
+  run: { type: AgentRunSchema, default: null },
   successCount: { type: Number, default: 0 },
   failureCount: { type: Number, default: 0 },
   lastRunAt: Date,
@@ -167,6 +193,20 @@ const AgentEventConfigInput = new GraphQLInputObjectType({
   },
 });
 
+const AgentRunType = new GraphQLObjectType({
+  name: 'AgentRun',
+  fields: {
+    day: { type: GraphQLString },
+    goalId: { type: GraphQLString },
+    visible: { type: GraphQLBoolean },
+    phase: { type: GraphQLString },
+    startedAt: { type: GraphQLString },
+    answeredAt: { type: GraphQLString },
+    descriptionAt: { type: GraphQLString },
+    rewardAt: { type: GraphQLString },
+  },
+});
+
 const AgentType = new GraphQLObjectType({
   name: 'Agent',
   fields: {
@@ -177,6 +217,7 @@ const AgentType = new GraphQLObjectType({
     startEvent: { type: AgentEventConfigType },
     endEvent: { type: AgentEventConfigType },
     executionStatus: { type: GraphQLString },
+    run: { type: AgentRunType },
     successCount: { type: GraphQLInt },
     failureCount: { type: GraphQLInt },
     lastRunAt: { type: GraphQLString },
@@ -194,6 +235,7 @@ module.exports = {
   AgentSchema,
   AgentModel,
   AgentType,
+  AgentRunType,
   AgentEventConfigType,
   AgentEventConfigInput,
   encryptAgent,
@@ -201,6 +243,7 @@ module.exports = {
   decryptAgentDocs,
   EVENT_KINDS,
   STATUSES,
+  RUN_PHASES,
   RESULT_TYPES,
   RESULT_BODY_MAX,
   ERROR_MAX,

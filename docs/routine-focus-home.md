@@ -54,7 +54,7 @@ and `WeekGoalStreakContainer` — nothing imports them.
 | Routine rail / day chips, points chip | `packages/ui/molecules/RoutineRail`, `packages/ui/molecules/FocusPointsChip` |
 | Pull to refresh (phone card; both panes on tablet/desktop) | `packages/ui/molecules/PullToRefresh` |
 | Drawer's "Today on the clock" ribbon (`routineTiming` read while the drawer is open) | `apps/web-app/src/containers/RoutineTimingContainer.vue`, `apps/web-app/src/utils/routineTiming.js`, `packages/ui/molecules/TimingRibbon` |
-| Agent run state + start/end dispatch | `apps/web-app/src/store/agentStore.js` (via `plugins/agent.js` → `this.$agent`); webhook bodies read by `utils/responseBody.js` |
+| Agent run state + start/end dispatch | `apps/web-app/src/store/agentStore.js` (via `plugins/agent.js` → `this.$agent`); webhook bodies read by `utils/responseBody.js`; the run itself is the server's (`docs/agents-plan.md`, "One run, every device"), kept fresh by `services/agentRunSync.js` |
 | Design tokens (colours, agent stages, per-shell geometry) | `packages/ui/constants/routineFocus.js` |
 | Motion keyframes (`rn-fly`, `rn-breathe`, `rn-pop`, …) | `packages/ui/styles/routine-focus.css` |
 | Chat model calls (free OpenRouter tier) | `apps/server/src/utils/chatApi.js` |
@@ -189,9 +189,11 @@ the pill, the toast and the model's wording cannot outrun the donuts.
    continues unauthenticated; `getEmailfromSession` remains the gate and still
    throws 401 for every resolver that needs a user. Covered by
    `tests/authMiddleware.spec.js`.
-6. **`firing` is derived client-side.** `agentStore` shows `running` for both the
-   start and the end dispatch, so the page marks the taskRefs whose end event
-   *it* put on the wire and draws the handoff's fast `bolt` stage from that.
+6. **`firing` comes from the run.** The agent document only says `running` for
+   both events; the run's `phase` says which one, so every device draws the
+   handoff's fast `bolt` stage until the agent has written its Reward. The page
+   also marks the taskRefs whose end event *it* put on the wire, which covers
+   the moment before the server knows and a server that keeps no runs.
 
 ## Numbers that look the same but are not
 
@@ -208,7 +210,9 @@ the pill, the toast and the model's wording cannot outrun the donuts.
 - **The end event also needs a run open today on the server**
   (`canFireEndEvent`: end event configured, `executionStatus` running/listening,
   `ranToday`). Start records the run open (`openRun`) *before* the start webhook
-  is called, so closing the app mid-webhook no longer strands it. When this
+  is called, so closing the app mid-webhook no longer strands it. An end event
+  that has gone out is not sent again, by this device or another: the server
+  hands it to the first one that asks (`beginAgentEvent`). When this
   device's copy says no run, the page re-reads the agent (`fetchByTaskRef` — a
   run another device opened); if the server still has none but this device's
   badge from today says listening/running, `adoptLocalRun` re-opens it. On load
@@ -226,9 +230,15 @@ the pill, the toast and the model's wording cannot outrun the donuts.
   the way the routine join hangs `routineTime` on it — and `agentStatusKey`
   turns it into the amber Stalled status, so the ring stops breathing, LIVE NOW
   stops counting it, and the detail sheet offers Retry (the same `fireEndEvent`
-  dispatch) and Cancel (records `idle`, booking no success). It is derived, not
-  persisted server-side: a run left open across midnight still reads `idle`,
-  because `ranToday` means the end event can never close it anyway.
+  dispatch) and Cancel (records `idle`, booking no success). An end event that
+  went out and got neither an answer nor a Reward is `stalled` too, after
+  `AGENT_SIGNAL_MS`, and that one every device sees. Neither is persisted
+  server-side: a run left open across midnight still reads `idle`, because
+  `ranToday` means the end event can never close it anyway.
+- **A saved Reward is not always this run's.** With no badge, or with one the
+  server cannot vouch for, a Reward on the routine's item means the agent
+  finished. When the server holds today's run (`knowsRun`), the run decides: a
+  rerun reads listening although the last transcript is still there.
 - **The cascade counter and the cascade grid** count different things on
   purpose (D-02). The counter is in **milestones** — the server's own
   `milestonesComplete` over every milestone the goal holds, floored at the
@@ -251,6 +261,8 @@ the pill, the toast and the model's wording cannot outrun the donuts.
 | `apps/web-app/src/utils/__tests__/routineFocusModel.test.js` | current routine, window maths, button states, cascade grid |
 | `apps/web-app/src/pages/__tests__/routineFocusPage.test.js` | shell selection, tasklist dedupe, `firing` derivation, ticked-ring gesture, the computed graph (catches the rows ↔ focus cycle), end event after a server re-read / badge fallback, `fireDueEndEvents` |
 | `apps/web-app/src/store/__tests__/agentEndEvent.test.js` | `fireEndEvent`, today-only badges, run recorded open before the start webhook answers, `adoptLocalRun` |
+| `apps/web-app/src/store/__tests__/agentRunSync.test.js` | one run on two devices against the server's own rules (`apps/server/src/utils/agentRun.js`): Description and Reward moving it on, the end event sent once, failures, a server that cannot be told, a server that keeps no runs |
+| `apps/web-app/src/services/__tests__/agentRunSync.test.js` | when an open device asks the server, and Home reading what the agent wrote |
 | `apps/web-app/src/store/__tests__/agentStalledRun.test.js` | the stall bound measured from when the end event was due, nothing stalled mid-dispatch or on a fresh run, retry through the one dispatch, cancel as `idle` (D-13) |
 | `apps/web-app/src/containers/__tests__/RoutineChatContainer.test.js` | every intent path, proposal acceptance, event posting |
 | `apps/server/src/utils/chatApi.test.js` | free-roster enforcement, runtime discovery + ranking, model failover, intent coercion, chain-of-thought filtering, outage degradation |

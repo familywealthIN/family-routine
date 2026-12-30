@@ -120,7 +120,7 @@ export default {
     },
     kindOptions() { return KIND_OPTIONS; },
     goalIdHint() {
-      return 'Use {{ goal_id }} to substitute the goal item id';
+      return 'Use {{ goal_id }} to substitute the goal item id. The agent reports back by writing that item: its Description when the start is done, its Reward when the end is.';
     },
     titleText() {
       return this.agent && this.agent.id ? 'Edit agent' : 'Build agent';

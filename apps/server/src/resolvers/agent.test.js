@@ -48,6 +48,9 @@ beforeEach(() => {
   mockFindOneAndRemove.mockReset();
   mockFindOneAndUpdate.mockReset();
   mockSave.mockReset();
+  // A run opened by an app that predates `run`: recordAgentExecution takes its
+  // word, as it always did. Runs with a `run` are in agentRunFlow.test.js.
+  mockFindOne.mockReturnValue(exec({ id: 'a1', run: null }));
 });
 
 describe('agent resolvers', () => {

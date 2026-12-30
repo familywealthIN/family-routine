@@ -42,6 +42,7 @@ import dataIdFromObject from './apollo/dataIdFromObject';
 import './registerServiceWorker';
 import { getSessionItem, loadData } from './token';
 import { startHomeSync } from './services/homeSync';
+import { startAgentRunSync } from './services/agentRunSync';
 import { restoreAlwaysOn } from './services/keepAwake';
 import { retryPendingRelease } from './services/pushSession';
 import analytics, { AnalyticsPlugin } from './utils/analytics';
@@ -261,6 +262,7 @@ loadData().then(() => {
     // fresh while the app runs (services/homeSync.js). Home's own queries fold
     // into these requests rather than waiting their turn.
     startHomeSync(apolloClient, { getEmail: () => getSessionItem(GC_USER_EMAIL) });
+    startAgentRunSync(apolloClient, { getEmail: () => getSessionItem(GC_USER_EMAIL) });
 
     const app = new Vue({
       router,

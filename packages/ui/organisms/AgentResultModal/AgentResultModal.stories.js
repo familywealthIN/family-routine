@@ -9,7 +9,7 @@ const TRANSCRIPT = `<!doctype html><html><body style="font-family:Roboto,Arial,s
   <li><b>1</b> awaiting review: "Add week-goal streak guard"</li>
   <li>CI is green on <code>develop</code></li>
 </ul>
-<p style="color:#2e7d32">End event returned 200 and the result was saved to the goal item.</p>
+<p style="color:#2e7d32">The agent has delivered its result. This run is complete.</p>
 </body></html>`;
 
 export default {

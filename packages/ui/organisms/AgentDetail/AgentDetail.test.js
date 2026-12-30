@@ -115,7 +115,7 @@ describe('AgentDetail — events', () => {
     const { el } = render({ agent: agent({ endEvent: null }) });
     expect(text(q(el, 'agent-event-kind-end'))).toBe('NONE');
     expect(text(q(el, 'agent-event-value-end')))
-      .toBe('No end event — the agent finishes when the start returns 200.');
+      .toBe('No end event — the agent finishes when its start is done.');
     expect(q(el, 'agent-event-value-end').className).toContain('rn-agd__code--empty');
   });
 

@@ -923,9 +923,9 @@ export default {
 
     // --- agent ------------------------------------------------------------
     /**
-     * The focused routine's agent stage, as the ring draws it. 'firing' is
-     * derived rather than stored: the store has no distinct end-event status,
-     * so the page marks the taskRefs whose end event IT put on the wire.
+     * The focused routine's agent stage, as the ring draws it. 'firing' comes
+     * from the run, or from the taskRefs whose end event THIS page put on the
+     * wire, which says it a moment earlier.
      */
     agentStage() {
       const id = this.resolvedFocusId;
@@ -948,12 +948,12 @@ export default {
     agentFailed() {
       return this.agentStage === 'failed';
     },
-    /** Any of today's routines has an agent mid-run (badge running/listening). */
+    /** Any of today's routines has an agent mid-run (badge running/listening/firing). */
     anyAgentLiveToday() {
       if (!this.isToday) return false;
       return this.tasklist.some((task) => {
         const status = this.effectiveAgentStatus(task.id);
-        return status === 'running' || status === 'listening';
+        return status === 'running' || status === 'listening' || status === 'firing';
       });
     },
     agentRingMs() {
@@ -1105,9 +1105,8 @@ export default {
       if (!item || !item.reward) return '';
       const agent = this.$agent.getByTaskRef(String(item.taskRef || ''));
       const name = (agent && agent.name) || 'An agent';
-      const at = agent && agent.lastRunAt
-        ? moment(Number(agent.lastRunAt) || agent.lastRunAt).format('D MMM HH:mm')
-        : 'end event';
+      const written = agent && ((agent.run && agent.run.rewardAt) || agent.lastRunAt);
+      const at = written ? moment(Number(written) || written).format('D MMM HH:mm') : 'end event';
       return `Updated by ${name} · end event · ${at}`;
     },
     goalSheetRewardNew() {
@@ -2591,9 +2590,12 @@ export default {
       // "finished". The badge map is day-scoped localStorage, so a fresh
       // session reads '' and would lose View result although the server kept
       // it (D-16); a late start dispatch can also leave it on 'listening'.
-      if ((status === '' || status === 'listening') && this.taskAgentEndEventDone(taskRef)) {
-        return 'finished';
-      }
+      // Not when the server knows today's run: then 'listening' is a new run,
+      // and the transcript is the one before it.
+      const { knowsRun } = this.$agent;
+      const known = typeof knowsRun === 'function' && knowsRun(taskRef);
+      const unsure = status === '' || (status === 'listening' && !known);
+      if (unsure && this.taskAgentEndEventDone(taskRef)) return 'finished';
       return status;
     },
     /** Today's saved transcript for a routine, if its agent has finished. */
@@ -2734,8 +2736,8 @@ export default {
       if (!agent || !agent.startEvent || !agent.startEvent.value) return null;
       if (this.refuseAgentWithoutPoints(taskRef)) return null;
       const status = this.effectiveAgentStatus(taskRef);
-      if (this.endEventFiring[taskRef] || status === 'running' || status === 'waiting') return null;
-      if (status === 'listening' && this.runStalled(taskRef)) {
+      if (this.endEventFiring[taskRef] || ['waiting', 'running', 'firing'].includes(status)) return null;
+      if (status === 'stalled' || (status === 'listening' && this.runStalled(taskRef))) {
         this.maybeFireAgentEndEvent(taskRef);
         return null;
       }
@@ -3103,11 +3105,12 @@ export default {
     /**
      * Re-read the day's goal items whenever an agent badge changes, so the
      * checklist shows what the agent wrote (READY, transcript) without a pull to
-     * refresh. 'running' is skipped: nothing has been written yet.
+     * refresh. A status that only says an event went out is skipped: nothing has
+     * been written yet.
      */
     onAgentStatusChanged(payload) {
       const status = payload && payload.status;
-      if (!this.isToday || status === 'running' || status === 'waiting') return;
+      if (!this.isToday || ['waiting', 'running', 'firing'].includes(status)) return;
       this.refetchGoals();
     },
 

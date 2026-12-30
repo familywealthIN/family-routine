@@ -231,7 +231,7 @@ export default {
       return AGENT_STATUS[this.status];
     },
     lifecycle() {
-      return agentLifecycle(this.status);
+      return agentLifecycle(this.status, this.agent && this.agent.run ? this.agent.run.phase : undefined);
     },
     runsWith() {
       const parts = ['Runs with', this.routineTime, this.routineName || (this.agent && this.agent.taskRef)];

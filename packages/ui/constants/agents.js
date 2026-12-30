@@ -20,8 +20,9 @@
  * `stalled` is a sixth status here that the server never stores: it is the
  * run-level verdict `agentStore.isStalled` reaches — an end event that was due
  * and never completed — attached to the document as `stalled` by the container
- * that reads the store (D-13). Everything downstream then treats it as a
- * status, so the list pill, the lifecycle strip and LIVE NOW agree.
+ * that reads the store (D-13), or read off the run itself (`agentRunStatus`).
+ * Everything downstream then treats it as a status, so the list pill, the
+ * lifecycle strip and LIVE NOW agree.
  *
  * `idle` has no badge stage (a badge only exists once something has happened),
  * and `waiting`/`firing` never reach the server. Where the two vocabularies
@@ -46,21 +47,21 @@ export const AGENT_STATUS = {
     icon: 'bolt',
     color: '#1976d2',
     tint: 'rgba(25,118,210,.1)',
-    desc: 'Start event sent. Waiting for a 200 response.',
+    desc: 'Event sent. Waiting for the agent to report back.',
   },
   listening: {
     label: 'Listening',
     icon: 'hearing',
     color: '#1976d2',
     tint: 'rgba(25,118,210,.1)',
-    desc: 'Start returned 200. The end event fires when every task under the routine is ticked.',
+    desc: 'The start is done. The end event fires when every task under the routine is ticked.',
   },
   finished: {
     label: 'Finished',
     icon: 'check',
     color: '#2e7d32',
     tint: 'rgba(76,175,80,.12)',
-    desc: 'End event returned 200 and the result was saved to the goal item.',
+    desc: 'The agent has delivered its result. This run is complete.',
   },
   failed: {
     label: 'Failed',
@@ -86,16 +87,25 @@ const toDate = (value) => {
   return Number.isNaN(at.getTime()) ? null : at;
 };
 
+const twoDigits = (value) => String(value).padStart(2, '0');
+
+/** A date as the app's day key, DD-MM-YYYY. */
+const dayOf = (date) => `${twoDigits(date.getDate())}-${twoDigits(date.getMonth() + 1)}-${date.getFullYear()}`;
+
 /**
  * Whether the agent's last recorded run happened on `now`'s local calendar day.
  * A status is only ever about today's trigger: a run that was listening (or
  * finished, or failed) yesterday is history, not state.
+ *
+ * The run says which day it is about. An agent whose last run was opened by an
+ * app that did not record one is judged by its timestamp.
  */
 export function ranToday(agent, now = undefined) {
-  const at = toDate(agent && agent.lastRunAt);
-  if (!at) return false;
   const ref = now === undefined ? new Date() : toDate(now);
   if (!ref) return false;
+  if (agent && agent.run && agent.run.day) return agent.run.day === dayOf(ref);
+  const at = toDate(agent && agent.lastRunAt);
+  if (!at) return false;
   return at.getFullYear() === ref.getFullYear()
     && at.getMonth() === ref.getMonth()
     && at.getDate() === ref.getDate();
@@ -114,17 +124,45 @@ export function ranToday(agent, now = undefined) {
 export const AGENT_STALL_MS = 3 * 60 * 1000;
 
 /**
+ * How long a run may wait for its agent to report back.
+ *
+ * An agent that was given the goal item (`{{ goal_id }}`) reports by writing to
+ * it: the Description when the start event's work is done, the Reward when the
+ * end event's is. The server keeps the run `running` until then. Not every
+ * agent does write, so past this the run is judged by what is known: a webhook
+ * that answered is taken at its word, as it was before, and an end event nobody
+ * answered has stalled. A Description or Reward that lands later still counts.
+ */
+export const AGENT_SIGNAL_MS = 10 * 60 * 1000;
+
+/**
+ * The status of the agent's run, on any device: `executionStatus`, bounded by
+ * `AGENT_SIGNAL_MS`. Not day-scoped — `agentStatusKey` is.
+ */
+export function agentRunStatus(agent, now = undefined) {
+  const status = agent && agent.executionStatus;
+  const run = agent && agent.run;
+  if (!run || status !== 'running') return status;
+  const since = toDate(run.answeredAt) || toDate(run.startedAt);
+  const ref = now === undefined ? new Date() : toDate(now);
+  if (!since || !ref || ref - since < AGENT_SIGNAL_MS) return status;
+  if (run.phase === 'end') return run.answeredAt ? 'finished' : 'stalled';
+  return agent.endEvent ? 'listening' : 'finished';
+}
+
+/**
  * An agent that has never run has no `executionStatus`, and the server is free
  * to grow the enum — both resolve to `idle` rather than rendering a blank ring.
  * So does any status whose run was not TODAY: a new day starts every agent idle
  * (the persisted `executionStatus` is never reset server-side at midnight).
  *
  * A `listening` run the store has judged stalled reads `stalled` instead, so it
- * stops counting as live (D-13). Only `listening` can stall: every other status
- * is either in flight or terminal.
+ * stops counting as live (D-13). Every other status the flag could sit on is
+ * either in flight or terminal; an end event that went out and was never
+ * answered is `stalled` by `agentRunStatus` instead.
  */
 export function agentStatusKey(agent, now = undefined) {
-  const raw = agent && agent.executionStatus;
+  const raw = agentRunStatus(agent, now);
   if (!AGENT_STATUS[raw]) return 'idle';
   if (raw !== 'idle' && !ranToday(agent, now)) return 'idle';
   if (raw === 'listening' && agent.stalled) return 'stalled';
@@ -156,6 +194,9 @@ export const AGENT_STEP_OF = {
   failed: 1,
   stalled: 2,
 };
+
+/** The END EVENT step's place in the strip. */
+const END_STEP = 3;
 
 const STEP = {
   done: '#4CAF50',
@@ -192,13 +233,18 @@ const BAD_STEP = {
  * step, so `bad` has to win over `current` for the colour, the glyph AND the
  * breathing (a failed agent is not still working, and neither is a stalled one).
  *
+ * A run whose end event is on its way is `running` too, but it is the last step
+ * that is running (or that failed), not the second.
+ *
  * @param {string} status an `AGENT_STATUS` key
+ * @param {string} [phase] the run's phase, `start` or `end`
  * @returns {Array<{key,label,icon,bg,fg,labelColor,breathing}>}
  */
-export function agentLifecycle(status) {
+export function agentLifecycle(status, phase = 'start') {
   const key = AGENT_STATUS[status] ? status : 'idle';
-  const step = AGENT_STEP_OF[key];
-  const badStep = BAD_STEP[key];
+  const ending = phase === 'end' && (key === 'running' || key === 'failed');
+  const step = ending ? END_STEP : AGENT_STEP_OF[key];
+  const badStep = ending && BAD_STEP[key] ? { ...BAD_STEP[key], index: END_STEP } : BAD_STEP[key];
   return AGENT_LIFECYCLE_STEPS.map((def, index) => {
     const done = step > index;
     const current = step === index;
@@ -260,16 +306,18 @@ export const AGENT_EVENT_KINDS = [
 ];
 
 /** Shown in place of the END EVENT body when the agent has none. */
-export const NO_END_EVENT_COPY = 'No end event — the agent finishes when the start returns 200.';
+export const NO_END_EVENT_COPY = 'No end event — the agent finishes when its start is done.';
 
 export default {
   AGENT_STATUS,
   AGENT_LIFECYCLE_STEPS,
   AGENT_STEP_OF,
   AGENT_STALL_MS,
+  AGENT_SIGNAL_MS,
   AGENT_EVENT_KINDS,
   GOAL_ID_PLACEHOLDER,
   NO_END_EVENT_COPY,
+  agentRunStatus,
   agentStatusKey,
   agentStatusOf,
   agentLifecycle,

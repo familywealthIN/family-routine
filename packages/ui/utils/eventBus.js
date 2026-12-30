@@ -19,4 +19,6 @@ export const EVENTS = {
   DASHBOARD_REFRESH: 'dashboard-refresh', // Emitted when the refresh button is clicked
   AGENT_STATUS_CHANGED: 'agent:status-changed', // Emitted when an agent moves between idle/running/listening/finished/failed
   AGENT_EVENT_SETTLED: 'agent:event-settled', // Emitted once a start or end event was answered: { taskRef, name, phase, ok, implicit, again }
+  AGENT_DELIVERED: 'agent:delivered', // Emitted when an agent has written its goal item's Description or Reward: { taskRef }
+  AGENT_RUN_FINISHED: 'agent:run-finished', // Emitted on every open device when a run the user started is complete: { taskRef, name }
 };

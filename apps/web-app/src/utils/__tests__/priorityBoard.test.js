@@ -71,9 +71,10 @@ describe('delegateAgentState', () => {
     expect(delegateAgentState(item({ taskRef: 'sw' }), {})).toBe('ready');
   });
 
-  it('is running while the badge says running or listening', () => {
+  it('is running while the badge says running, listening or firing', () => {
     expect(delegateAgentState(item({ taskRef: 'sw' }), { sw: 'running' })).toBe('running');
     expect(delegateAgentState(item({ taskRef: 'sw' }), { sw: 'listening' })).toBe('running');
+    expect(delegateAgentState(item({ taskRef: 'sw' }), { sw: 'firing' })).toBe('running');
   });
 
   it('is done on a finished badge', () => {
@@ -85,6 +86,12 @@ describe('delegateAgentState', () => {
   it('lets a saved transcript beat a stale listening badge', () => {
     expect(delegateAgentState(item({ taskRef: 'sw', reward: '<p>done</p>' }), { sw: 'listening' }))
       .toBe('done');
+  });
+
+  // An event on its way is a new run; the transcript is the one before it.
+  it.each(['running', 'firing'])('shows a rerun that is %s over the last transcript', (status) => {
+    expect(delegateAgentState(item({ taskRef: 'sw', reward: '<p>done</p>' }), { sw: status }))
+      .toBe('running');
   });
 
   it('falls back to ready after a failure so it can be retried', () => {

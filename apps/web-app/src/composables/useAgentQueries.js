@@ -18,23 +18,63 @@ const AGENT_FIELDS = `
   updatedAt
 `;
 
-export const AGENTS_QUERY = gql`
+/** The agent's run: the state every device shows (server `utils/agentRun.js`). */
+const RUN_FIELDS = `
+  run {
+    day
+    goalId
+    visible
+    phase
+    startedAt
+    answeredAt
+    descriptionAt
+    rewardAt
+  }
+`;
+
+/**
+ * An app can reach a phone before the server it talks to is updated, and a
+ * server refuses a whole document over one field it does not know. So each
+ * document that returns an agent is built twice, and `withoutRun` hands over
+ * the one an older server takes.
+ */
+const older = new Map();
+const returnsAgent = (build) => {
+  const document = build(`${AGENT_FIELDS}${RUN_FIELDS}`);
+  older.set(document, build(AGENT_FIELDS));
+  return document;
+};
+
+/** The same document for a server that does not keep runs. */
+export const withoutRun = (document) => older.get(document) || document;
+
+export const AGENTS_QUERY = returnsAgent((fields) => gql`
   query getAgents {
     agents {
-      ${AGENT_FIELDS}
+      ${fields}
+    }
+  }
+`);
+
+/** Only enough to tell whether any agent changed since it was last read. */
+export const AGENT_CHANGES_QUERY = gql`
+  query getAgentChanges {
+    agents {
+      id
+      updatedAt
     }
   }
 `;
 
-export const AGENT_BY_TASK_REF_QUERY = gql`
+export const AGENT_BY_TASK_REF_QUERY = returnsAgent((fields) => gql`
   query getAgentByTaskRef($taskRef: String!) {
     agentByTaskRef(taskRef: $taskRef) {
-      ${AGENT_FIELDS}
+      ${fields}
     }
   }
-`;
+`);
 
-export const ADD_AGENT_MUTATION = gql`
+export const ADD_AGENT_MUTATION = returnsAgent((fields) => gql`
   mutation addAgent(
     $name: String!
     $taskRef: String!
@@ -42,12 +82,12 @@ export const ADD_AGENT_MUTATION = gql`
     $endEvent: AgentEventConfigInput
   ) {
     addAgent(name: $name, taskRef: $taskRef, startEvent: $startEvent, endEvent: $endEvent) {
-      ${AGENT_FIELDS}
+      ${fields}
     }
   }
-`;
+`);
 
-export const UPDATE_AGENT_MUTATION = gql`
+export const UPDATE_AGENT_MUTATION = returnsAgent((fields) => gql`
   mutation updateAgent(
     $id: ID!
     $name: String
@@ -55,10 +95,10 @@ export const UPDATE_AGENT_MUTATION = gql`
     $endEvent: AgentEventConfigInput
   ) {
     updateAgent(id: $id, name: $name, startEvent: $startEvent, endEvent: $endEvent) {
-      ${AGENT_FIELDS}
+      ${fields}
     }
   }
-`;
+`);
 
 export const DELETE_AGENT_MUTATION = gql`
   mutation deleteAgent($id: ID!) {
@@ -66,7 +106,26 @@ export const DELETE_AGENT_MUTATION = gql`
   }
 `;
 
-export const RECORD_AGENT_EXECUTION_MUTATION = gql`
+/**
+ * An event is about to be sent: 'start' opens the run, 'end' claims its end
+ * event so no other device sends it too. Only for a server that keeps runs.
+ */
+export const BEGIN_AGENT_EVENT_MUTATION = gql`
+  mutation beginAgentEvent(
+    $id: ID!
+    $phase: String!
+    $day: String!
+    $goalId: String
+    $visible: Boolean
+  ) {
+    beginAgentEvent(id: $id, phase: $phase, day: $day, goalId: $goalId, visible: $visible) {
+      ${AGENT_FIELDS}
+      ${RUN_FIELDS}
+    }
+  }
+`;
+
+export const RECORD_AGENT_EXECUTION_MUTATION = returnsAgent((fields) => gql`
   mutation recordAgentExecution(
     $id: ID!
     $status: String!
@@ -85,10 +144,10 @@ export const RECORD_AGENT_EXECUTION_MUTATION = gql`
       incrementSuccess: $incrementSuccess
       incrementFailure: $incrementFailure
     ) {
-      ${AGENT_FIELDS}
+      ${fields}
     }
   }
-`;
+`);
 
 export const MARK_GOAL_ITEM_READY_MUTATION = gql`
   mutation markGoalItemReady($id: ID!, $date: String!, $period: String!) {

@@ -221,8 +221,13 @@ type Mutation {
     goalRef: String
     tags: [String]
   ): GoalItem
-  # Efficiently update only the contribution/notes field of a goal item
+  # Efficiently update only the contribution/notes field of a goal item.
+  # An agent started for this item reports that its start event's work is done by
+  # writing here: the run moves on (listening, or finished without an end event).
   updateGoalItemContribution(id: ID!, contribution: String): GoalItem
+  # Update only the reward field of a goal item. An agent reports that the whole
+  # run is done by writing its result here: the run is then finished.
+  updateGoalItemReward(id: ID!, reward: String): GoalItem
   # Auto-save contribution field (same as updateGoalItemContribution, optimized for frequent saves)
   autosaveGoalContribution(id: ID!, date: String!, period: String!, contribution: String): GoalItem
   # Mark or unmark a goal item as complete; triggers stimulus and cascade updates
