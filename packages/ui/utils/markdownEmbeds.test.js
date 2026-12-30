@@ -1,7 +1,10 @@
+/**
+ * @jest-environment-options {"url": "https://notes.example/home"}
+ */
 /* eslint-env jest */
 const fs = require('fs');
 const path = require('path');
-const { splitEmbeds, allowedEmbedSrc, EMBED_HOSTS } = require('./markdownEmbeds');
+const { splitEmbeds, allowedEmbedSrc } = require('./markdownEmbeds');
 
 describe('markdownEmbeds', () => {
   it('splits text and allowed embeds in order', () => {
@@ -29,13 +32,18 @@ describe('markdownEmbeds', () => {
     ['plain http', 'http://www.youtube.com/embed/a'],
     ['javascript:', 'javascript:alert(1)'],
     ['data:', 'data:text/html,<script>alert(1)</script>'],
-    ['unknown host', 'https://evil.example/embed/a'],
-    ['lookalike host', 'https://www.youtube.com.evil.example/embed/a'],
+    ['the app itself', 'https://notes.example/agenda'],
+    ['the app itself at another port', 'https://notes.example:444/'],
+    ['a bare number', 'https://127.0.0.1/a'],
     ['credentials', 'https://user:pw@www.youtube.com/embed/a'],
     ['a non-embed path', 'https://www.youtube.com/watch?v=a'],
     ['nothing', ''],
   ])('refuses %s', (label, src) => {
     expect(allowedEmbedSrc(src)).toBe('');
+  });
+
+  it('allows a page of any other site', () => {
+    expect(allowedEmbedSrc('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
   });
 
   it('leaves a refused iframe in the text, and a srcdoc-only one too', () => {
@@ -47,11 +55,9 @@ describe('markdownEmbeds', () => {
     expect(splitEmbeds(undefined)).toEqual([]);
   });
 
-  it('every embed host is allowed by the app CSP frame-src', () => {
+  it('the app CSP lets every https page into a frame', () => {
     const html = fs.readFileSync(path.resolve(__dirname, '../../../apps/web-app/public/index.html'), 'utf8');
     const frameSrc = /frame-src([^;]*);/.exec(html)[1].split(/\s+/);
-    Object.keys(EMBED_HOSTS).forEach((host) => {
-      expect(frameSrc).toContain(`https://${host}`);
-    });
+    expect(frameSrc).toContain('https:');
   });
 });

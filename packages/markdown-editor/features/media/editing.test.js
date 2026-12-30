@@ -248,7 +248,7 @@ describe('the cards', () => {
     ['addImage', 'my cat', /not look like/],
     ['addImage', 'data:image/png;base64,AAAA', /web address/],
     ['addImage', 'javascript:alert(1)', /not look like/],
-    ['changeEmbed', 'https://example.com/', /cannot be embedded/],
+    ['changeEmbed', 'https://www.youtube.com/@someone', /cannot be embedded/],
   ])('%s refuses %j', (card, text, message) => {
     const { attributes, error } = CARDS[card].read(text);
     expect(attributes).toBe(undefined);
@@ -258,6 +258,7 @@ describe('the cards', () => {
   test('read an address, an embed and an alt text', () => {
     expect(CARDS.addImage.read('example.com/cat.png')).toEqual({ attributes: { src: CAT }, picture: CAT });
     expect(CARDS.addEmbed.read(FRAME).attributes).toMatchObject({ src: VIDEO, source: null });
+    expect(CARDS.addEmbed.read('example.com/a').attributes).toMatchObject({ src: 'https://example.com/a', height: 480 });
     expect(CARDS.describeImage.read('two\n lines')).toEqual({ attributes: { alt: 'two lines' } });
   });
 });
@@ -288,11 +289,17 @@ describe('pasting', () => {
     expect(markdown()).toBe('One\n\nTwo');
   });
 
-  test('keeps other embed code as text', () => {
+  test('takes the embed code of any site', () => {
     const { editor, markdown } = start('');
-    give(editor, { text: '<iframe src="https://evil.example/"></iframe>' });
-    expect(editor.state.doc.textContent).toBe('<iframe src="https://evil.example/"></iframe>');
-    expect(markdown()).toContain('evil.example');
+    give(editor, { text: '<iframe src="https://example.com/a" onload="x()"></iframe>' });
+    expect(markdown()).toBe('<iframe src="https://example.com/a"></iframe>');
+  });
+
+  test('keeps embed code that shows no page as text', () => {
+    const { editor, markdown } = start('');
+    give(editor, { text: '<iframe src="javascript:alert(1)"></iframe>' });
+    expect(editor.state.doc.textContent).toBe('<iframe src="javascript:alert(1)"></iframe>');
+    expect(markdown()).toContain('alert(1)');
   });
 
   test('keeps embed code in code as text', () => {
@@ -306,7 +313,7 @@ describe('pasting', () => {
     give(editor, {
       text: 'Hi',
       html: `<p>Hi <img src="data:image/png;base64,AAAA" alt="no"><img src="${CAT}" alt="yes"></p>
-        <iframe src="https://evil.example/"></iframe><iframe src="${VIDEO}" onload="x()"></iframe>`,
+        <iframe src="https://ads.example/"></iframe><iframe src="${VIDEO}" onload="x()"></iframe>`,
     });
     expect(markdown()).toBe(`Hi ![yes](${CAT})\n\n${FRAME}`);
   });

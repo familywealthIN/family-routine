@@ -1,6 +1,6 @@
 /** The `image` and `embed` nodes. */
 import { Node } from '@tiptap/core';
-import { allowedEmbedSrc } from './embeds';
+import { allowedEmbedSrc, isKnownSite } from './embeds';
 import { createEmbedView } from './embedView';
 import { imageAttributes, isWidth } from './imageSyntax';
 import { createImageView } from './imageView';
@@ -74,21 +74,26 @@ export const EmbedNode = Node.create({
     source: { default: null, rendered: false },
   }),
 
-  parseHTML: () => [{
-    tag: 'iframe[src]',
-    getAttrs: (element) => {
+  parseHTML() {
+    const read = accepts => (element) => {
       const src = allowedEmbedSrc(element.getAttribute('src'));
-      return !!src && {
+      return !!src && accepts(src) && {
         src,
         title: oneLine(element.getAttribute('title')) || null,
         width: pixels(element, 'width'),
         height: pixels(element, 'height'),
         source: null,
       };
-    },
-  }],
+    };
+    return [
+      // Our own, on its way from one place to another.
+      { tag: 'iframe[data-rn-embed]', getAttrs: read(() => true) },
+      // From a page, where a frame of a site we do not know is mostly an ad.
+      { tag: 'iframe[src]', getAttrs: read(isKnownSite) },
+    ];
+  },
 
-  renderHTML: ({ HTMLAttributes }) => ['iframe', HTMLAttributes],
+  renderHTML: ({ HTMLAttributes }) => ['iframe', { ...HTMLAttributes, 'data-rn-embed': '' }],
 
   addNodeView: () => createEmbedView,
 });

@@ -1,6 +1,5 @@
 /** An embed in the editor: the frame the view shows, under a cover. */
-import { embedTitle } from './embeds';
-import { BOX_ATTRIBUTES, embedStyle, FRAME_ATTRIBUTES } from './embedSyntax';
+import { BOX_ATTRIBUTES, embedStyle, frameAttributes } from './embedSyntax';
 
 function setAttributes(element, attributes) {
   Object.keys(attributes).forEach((name) => {
@@ -14,7 +13,6 @@ export function createEmbedView({ node: first }) {
   const frame = document.createElement('iframe');
   const cover = document.createElement('div');
   setAttributes(dom, BOX_ATTRIBUTES);
-  setAttributes(frame, FRAME_ATTRIBUTES);
   // Keys and clicks inside a frame never reach the page, so nothing goes in.
   frame.tabIndex = -1;
   cover.className = 'rn-md-embed__cover';
@@ -22,7 +20,7 @@ export function createEmbedView({ node: first }) {
   /** Only what changed: setting an address again starts the video over. */
   const show = () => {
     dom.style.cssText = embedStyle(node.attrs);
-    setAttributes(frame, { src: node.attrs.src, title: embedTitle(node.attrs) });
+    setAttributes(frame, frameAttributes(node.attrs));
   };
   show();
   dom.appendChild(frame);

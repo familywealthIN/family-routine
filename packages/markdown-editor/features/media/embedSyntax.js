@@ -1,18 +1,29 @@
 /**
- * Embeds in markdown: the `<iframe>` code of an allowed site, as text. HTML
+ * Embeds in markdown: the `<iframe>` code of a page on the web, as text. HTML
  * is off, so these rules pick the code out themselves, and what is drawn is a
  * frame of our own that takes the address, title and size from it. Any other
  * code stays the text it is.
  */
-import { embedTitle, findIframes } from './embeds';
+import { embedTitle, findIframes, isKnownSite } from './embeds';
 
-export const FRAME_ATTRIBUTES = {
-  sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox',
-  allow: 'encrypted-media; picture-in-picture; fullscreen; clipboard-write',
+/**
+ * Never `allow-modals`: Capacitor answers some prompts with the app's cookies.
+ * Never `allow-top-navigation`: a page would take the app away with it.
+ */
+const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups allow-popups-to-escape-sandbox';
+const FEATURES = 'encrypted-media; picture-in-picture; fullscreen';
+
+/** The attributes of our frame for an embed. The address last, as it loads the page. */
+export const frameAttributes = ({ src, title }) => ({
+  sandbox: SANDBOX,
+  // For the "copy" buttons of the sites we know; no other gets the clipboard.
+  allow: isKnownSite(src) ? `${FEATURES}; clipboard-write` : FEATURES,
   allowfullscreen: '',
   loading: 'lazy',
   referrerpolicy: 'strict-origin-when-cross-origin',
-};
+  title: embedTitle({ src, title }),
+  src,
+});
 
 /** On the box around the frame. `data-no-edit`: a click here is not on text. */
 export const BOX_ATTRIBUTES = {
@@ -142,7 +153,6 @@ export function renderEmbeds(md) {
     const { meta } = tokens[index];
     const style = embedStyle(meta);
     const box = { ...BOX_ATTRIBUTES, ...(style ? { style } : {}) };
-    const frame = { src: meta.src, title: embedTitle(meta), ...FRAME_ATTRIBUTES };
-    return `<div${print(box)}><iframe${print(frame)}></iframe></div>\n`;
+    return `<div${print(box)}><iframe${print(frameAttributes(meta))}></iframe></div>\n`;
   };
 }

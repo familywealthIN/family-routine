@@ -34,7 +34,8 @@ const embedField = {
   field: 'Link or embed code',
   inputmode: 'url',
   placeholder: 'Paste it here',
-  hint: 'Works with YouTube, Vimeo, Loom, Spotify, Figma, CodePen, Google Docs, Drive, Calendar and Maps.',
+  hint: 'Works with YouTube, Vimeo, Loom, Spotify, Figma, CodePen, Google Docs, Drive, Calendar and Maps, '
+    + 'and with any other page that its site lets others show.',
   read: readEmbed,
 };
 

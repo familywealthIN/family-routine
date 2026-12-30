@@ -3,19 +3,22 @@
  *
  * The markdown itself is rendered with HTML OFF: a contribution is user text,
  * and letting it inject markup would make every goal item a stored-XSS vector.
- * An embed code pasted from YouTube, Google Docs, Loom… is the one piece of
- * HTML worth honouring, so it is lifted OUT of the text here: only its `src`
- * (plus width/height for the shape) survives, and only when the src is https
- * on a host below. The caller draws its own sandboxed <iframe> from that — the
- * pasted tag's other attributes (srcdoc, onload, sandbox overrides) are never
- * rendered. Anything else stays in the text and shows as the literal code.
+ * An `<iframe>` is the one piece of HTML worth honouring, so it is lifted OUT
+ * of the text here: only its `src` (plus title and size) survives, and only
+ * when the src is an https address outside the app. The caller draws its own
+ * sandboxed <iframe> from that — the tag's other attributes (srcdoc, onload,
+ * sandbox overrides) are never rendered. Anything else stays in the text and
+ * shows as the literal code.
  *
- * Every host here must also be in `frame-src` of the CSP in
- * apps/web-app/public/index.html (a test checks the two agree).
+ * `frame-src` of the CSP in apps/web-app/public/index.html has to let these
+ * frames load (packages/ui/utils/markdownEmbeds.test.js checks that).
  */
 
-/** host -> path prefixes that are an embed (not the whole site). */
-export const EMBED_HOSTS = {
+/**
+ * The sites whose links we know how to embed: host -> path prefixes that are an
+ * embed. Their other pages refuse to be shown in a frame.
+ */
+const EMBED_HOSTS = {
   'www.youtube.com': ['/embed/'],
   'www.youtube-nocookie.com': ['/embed/'],
   'player.vimeo.com': ['/video/'],
@@ -55,7 +58,23 @@ function readAttributes(text) {
   return found;
 }
 
-/** The src, normalised, when it is an allowed https embed; '' otherwise. */
+const embedPaths = ({ hostname }) => (
+  Object.prototype.hasOwnProperty.call(EMBED_HOSTS, hostname) ? EMBED_HOSTS[hostname] : null
+);
+
+/** Whether `src`, from `allowedEmbedSrc`, is on one of the sites above. */
+export const isKnownSite = src => !!embedPaths(new URL(src));
+
+/**
+ * The app itself. Its pages in a frame would share its origin, and with that
+ * `allow-same-origin` and `allow-scripts` undo the sandbox.
+ */
+const isThisApp = ({ hostname }) => typeof window !== 'undefined' && hostname === window.location.hostname;
+
+/** A name on the web: not `localhost`, and no bare number. */
+const isPublic = ({ hostname }) => /\.[a-z][a-z\d-]*$/.test(hostname);
+
+/** The src, normalised, when it is an https page that may be shown; '' otherwise. */
 export function allowedEmbedSrc(raw) {
   if (!raw) return '';
   let url;
@@ -65,15 +84,21 @@ export function allowedEmbedSrc(raw) {
     return '';
   }
   if (url.protocol !== 'https:' || url.username || url.password) return '';
-  const prefixes = EMBED_HOSTS[url.hostname.toLowerCase()];
-  if (!prefixes || !prefixes.some((p) => url.pathname.startsWith(p))) return '';
-  return url.toString();
+  if (!isPublic(url) || isThisApp(url)) return '';
+  const paths = embedPaths(url);
+  return !paths || paths.some(path => url.pathname.startsWith(path)) ? url.toString() : '';
 }
 
 const toNumber = (value) => {
   const n = parseInt(value, 10);
   return Number.isFinite(n) && n > 0 && !/%/.test(value) ? n : 0;
 };
+
+/** A size in pixels from the attribute of that name, or else from the style. */
+function readSize(attributes, name) {
+  const [, inStyle] = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*(\\d+)(?:\\.\\d+)?px`, 'i').exec(attributes.style || '') || [];
+  return toNumber(attributes[name] || '') || toNumber(inStyle || '');
+}
 
 /**
  * Every iframe tag in `text`, allowed or not. `src` is '' for one that is
@@ -83,18 +108,17 @@ const toNumber = (value) => {
  */
 export function findIframes(text) {
   const found = [];
-  String(text || '').replace(IFRAME_RE, (source, attributes, index) => {
-    const {
-      src = '', title = '', width = '', height = '',
-    } = readAttributes(attributes);
+  String(text || '').replace(IFRAME_RE, (source, inTag, index) => {
+    const attributes = readAttributes(inTag);
+    const { src = '', title = '' } = attributes;
     found.push({
       index,
       source,
       src: allowedEmbedSrc(src),
       rawSrc: decodeEntities(src).trim(),
       title: decodeEntities(title).trim(),
-      width: toNumber(width),
-      height: toNumber(height),
+      width: readSize(attributes, 'width'),
+      height: readSize(attributes, 'height'),
     });
     return source;
   });

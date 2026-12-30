@@ -134,7 +134,7 @@ test.describe('looks the same in view and editor', () => {
 
   test('asks for nothing that is not allowed', async ({ page }) => {
     const { asked, text, expectCalm } = await open(page, {
-      value: `<iframe src="https://evil.example/a"></iframe>\n\n![x](javascript:alert(1))\n\n${FRAME}`, view: 1,
+      value: `<iframe src="http://evil.example/a"></iframe>\n\n![x](javascript:alert(1))\n\n${FRAME}`, view: 1,
     });
     await expect(text).toContainText('evil.example');
     await expect.poll(() => asked.filter(url => url === VIDEO).length).toBe(2);
@@ -520,9 +520,15 @@ test.describe('an embed', () => {
     await embed.click();
     await button('Change address').click();
     await expect(field).toHaveValue('https://www.loom.com/embed/1');
-    await field.fill('https://example.com/video');
+    await field.fill('https://www.youtube.com/@someone');
     await page.keyboard.press('Enter');
     await expect(card.getByRole('alert')).toHaveText('This link cannot be embedded.');
+    await field.fill('https://example.com/a');
+    await page.keyboard.press('Enter');
+    await expectMarkdown('<iframe src="https://example.com/a" height="480"></iframe>');
+    await expect(embed.locator('iframe')).toHaveAttribute('src', 'https://example.com/a');
+    await embed.click();
+    await button('Change address').click();
     await field.fill('https://youtu.be/dQw4w9WgXcQ');
     await page.keyboard.press('Enter');
     await expectMarkdown(FRAME);

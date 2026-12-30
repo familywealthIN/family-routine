@@ -80,14 +80,14 @@ describe('toEmbedSrc', () => {
     ['no text', undefined],
     ['words', 'watch this'],
     ['a sentence with a link', `see https://youtu.be/${ID}`],
-    ['another site', 'https://example.com/watch?v=dQw4w9WgXcQ'],
-    ['a look-alike host', `https://www.youtube.com.evil.example/watch?v=${ID}`],
-    ['a look-alike host in front', `https://evil-youtube.com/watch?v=${ID}`],
+    ['this computer', 'https://localhost:8080/home'],
+    ['a bare number', 'https://192.168.1.1/'],
+    ['a bare number in one piece', 'https://3232235777/'],
+    ['an IPv6 address', 'https://[::1]/'],
     ['a host named by its credentials', `https://www.youtube.com@evil.example/watch?v=${ID}`],
     ['credentials', `https://me:secret@www.youtube.com/watch?v=${ID}`],
     ['a port', `https://www.youtube.com:8443/watch?v=${ID}`],
     ['a trailing dot', `https://www.youtube.com./watch?v=${ID}`],
-    ['a backslash trick', `https://evil.example\\@www.youtube.com/watch?v=${ID}`],
     ['a host that is a word every object knows', 'https://constructor/x'],
     ['javascript:', 'javascript:alert(1)'],
     ['javascript: with a host', 'JavaScript://www.youtube.com/embed/%0Aalert(1)'],
@@ -109,6 +109,15 @@ describe('toEmbedSrc', () => {
   ])('refuses %s', (label, address) => {
     expect(toEmbedSrc(address)).toBe('');
     expect(toEmbed(address)).toBe(null);
+  });
+
+  it.each([
+    ['another site', 'https://example.com/watch?v=dQw4w9WgXcQ'],
+    ['a look-alike host', `https://www.youtube.com.evil.example/watch?v=${ID}`],
+    ['a look-alike host in front', `https://evil-youtube.com/watch?v=${ID}`],
+    ['a backslash trick', `https://evil.example\\@www.youtube.com/watch?v=${ID}`],
+  ])('does not know %s', (label, address) => {
+    expect(toEmbedSrc(address)).toBe('');
   });
 
   it('does not let a page climb out of the path it is given', () => {
@@ -141,8 +150,8 @@ describe('readEmbedCode', () => {
   });
 
   it.each([
-    ['a site that is not allowed', frame('src="https://evil.example/embed/a"')],
-    ['one good frame beside a bad one', frame(`src="https://www.youtube.com/embed/${ID}"`) + frame('src="https://evil.example/"')],
+    ['a page that cannot be shown', frame(`src="https://www.youtube.com/watch?v=${ID}"`)],
+    ['one good frame beside a bad one', frame(`src="https://www.youtube.com/embed/${ID}"`) + frame('src="https://localhost/"')],
     ['no address', frame('width="1"')],
     ['a script', '<script>alert(1)</script>'],
     ['javascript:', frame('src="javascript:alert(1)"')],
@@ -156,6 +165,17 @@ describe('readEmbedCode', () => {
 });
 
 describe('toEmbed', () => {
+  it.each([
+    ['https://example.com/a?b=1&c=2#d', 'https://example.com/a?b=1&c=2#d'],
+    ['example.com', 'https://example.com/'],
+    ['http://example.com/a', 'https://example.com/a'],
+    ['https://example.com:8443/a', 'https://example.com:8443/a'],
+  ])('takes %s as it is, with room to read it', (address, src) => {
+    expect(toEmbed(address)).toEqual({
+      src, title: '', width: 0, height: 480,
+    });
+  });
+
   it('gives players and documents a height, and videos their shape', () => {
     const height = address => toEmbed(address).height;
     expect(height('https://open.spotify.com/track/abc')).toBe(152);
@@ -212,9 +232,9 @@ describe('whyNoEmbed', () => {
     ['', /first/],
     ['https://www.google.com/maps/place/Pune', /Share/],
     ['https://maps.app.goo.gl/abc', /Share/],
-    ['<iframe src="https://evil.example/"></iframe>', /embed code/],
-    ['https://example.com/a', /cannot be embedded/],
-    ['example.com', /cannot be embedded/],
+    ['<iframe src="javascript:alert(1)"></iframe>', /embed code/],
+    ['https://www.figma.com/pricing', /cannot be embedded/],
+    ['vimeo.com/features', /cannot be embedded/],
     ['javascript:alert(1)', /not look like a link/],
     ['some words', /not look like a link/],
   ])('explains %s', (text, message) => {

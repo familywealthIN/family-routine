@@ -111,6 +111,8 @@ describe('embeds in markdown', () => {
     ['between text', `Before\n\n${YOUTUBE}\n\nAfter`],
     ['in a quote', `> Watch\n>\n> ${YOUTUBE}`],
     ['twice', `${YOUTUBE}\n\n${YOUTUBE}`],
+    ['of any site', '<iframe src="https://example.com/a?b=1#c" title="Mine"></iframe>'],
+    ['with its size in its style', '<iframe style="width: 600px; height: 400px; border: 0" src="https://example.com/"></iframe>'],
     ['over some lines', '<iframe\n  src="https://player.vimeo.com/video/1"\n  title="x"\n></iframe>'],
     ['over some lines in a quote', '> <iframe\n>   src="https://player.vimeo.com/video/1"\n> ></iframe>'],
   ])('keeps the exact code: %s', (name, markdown) => {
@@ -142,9 +144,10 @@ describe('embeds in markdown', () => {
   });
 
   test.each([
-    ['another site', '<iframe src="https://evil.example/x"></iframe>'],
     ['a script address', '<iframe src="javascript:alert(1)"></iframe>'],
-    ['a look-alike', '<iframe src="https://www.youtube.com.evil.example/embed/x"></iframe>'],
+    ['an address without a lock', '<iframe src="http://example.com/x"></iframe>'],
+    ['a page of this computer', '<iframe src="https://localhost/home"></iframe>'],
+    ['a page that cannot be shown', '<iframe src="https://www.youtube.com/watch?v=x"></iframe>'],
     ['no address', '<iframe></iframe>'],
     ['a tag with another in it', '<iframe srcdoc="<b>" src="https://www.youtube.com/embed/x"></iframe>'],
     ['other tags', '<script>alert(1)</script>'],
@@ -186,14 +189,19 @@ describe('embeds in markdown', () => {
     expect(box.hasAttribute('data-no-edit')).toBe(true);
     const frame = box.firstElementChild;
     expect(Array.from(frame.attributes).map(({ name, value }) => [name, value])).toEqual([
-      ['src', 'https://www.youtube.com/embed/x'],
-      ['title', 'www.youtube.com'],
-      ['sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox'],
+      ['sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups allow-popups-to-escape-sandbox'],
       ['allow', 'encrypted-media; picture-in-picture; fullscreen; clipboard-write'],
       ['allowfullscreen', ''],
       ['loading', 'lazy'],
       ['referrerpolicy', 'strict-origin-when-cross-origin'],
+      ['title', 'www.youtube.com'],
+      ['src', 'https://www.youtube.com/embed/x'],
     ]);
+  });
+
+  test('keeps the clipboard from sites we do not know', () => {
+    const frame = viewOf('<iframe src="https://example.com/"></iframe>').querySelector('iframe');
+    expect(frame.getAttribute('allow')).toBe('encrypted-media; picture-in-picture; fullscreen');
   });
 
   test('gives the box the shape its code asks for', () => {
@@ -203,5 +211,7 @@ describe('embeds in markdown', () => {
     expect(style('width="400" height="300"').paddingTop).toBe('75%');
     expect(style('width="100%" height="152"').height).toBe('152px');
     expect(style('width="100%" height="152"').paddingTop).toMatch(/^0(px)?$/);
+    expect(style('style="width: 400px; height: 300px"').paddingTop).toBe('75%');
+    expect(style('style="width:100%;height:500px;max-height:90px"').height).toBe('500px');
   });
 });

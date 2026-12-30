@@ -3,7 +3,7 @@
  * into something that can be embedded. Pure, and never the last word on what
  * is safe: every result has passed `allowedEmbedSrc`.
  */
-import { allowedEmbedSrc, findIframes } from './embeds';
+import { allowedEmbedSrc, findIframes, isKnownSite } from './embeds';
 
 const ID = '([\\w-]+)';
 /** Google puts `/u/1` in the address of someone with several accounts. */
@@ -166,7 +166,7 @@ function heightFor(src) {
   if (hostname === 'docs.google.com') return /^\/(document|spreadsheets|forms)\//.test(pathname) ? 480 : 0;
   if (hostname === 'drive.google.com') return 400;
   if (hostname === 'calendar.google.com') return 480;
-  return 0;
+  return isKnownSite(src) ? 0 : 480;
 }
 
 /** An address as a `URL`, with `https` for no scheme or an old one; or null. */
@@ -175,17 +175,30 @@ function readAddress(text) {
   if (!address || /\s/.test(address)) return null;
   try {
     const url = new URL(/^https:\/\//i.test(address) ? address : `https://${address}`);
-    return url.username || url.password || url.port ? null : url;
+    return url.username || url.password ? null : url;
   } catch (error) {
     return null;
   }
 }
 
-/** The embed address for the address of a page, or ''. */
+const siteOf = url => Object.prototype.hasOwnProperty.call(SITES, url.hostname) && SITES[url.hostname];
+
+/** The embed address for the address of a page on a site we know, or ''. */
 export function toEmbedSrc(address) {
   const url = readAddress(String(address || '').trim());
-  const site = url && Object.prototype.hasOwnProperty.call(SITES, url.hostname) && SITES[url.hostname];
+  const site = url && !url.port && siteOf(url);
   return site ? allowedEmbedSrc(site(url)) : '';
+}
+
+const MAPS = /^(https?:)?\/\/((www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|goo\.gl\/maps|maps\.app\.goo\.gl)/i;
+
+/**
+ * The address of any other page, as it is, or ''. Whether its site lets it be
+ * shown in a frame only turns out when it loads, and a page is not told.
+ */
+function otherPage(address) {
+  const url = readAddress(String(address || '').trim());
+  return url && !siteOf(url) && !MAPS.test(url.href) ? allowedEmbedSrc(url.href) : '';
 }
 
 /**
@@ -209,7 +222,7 @@ export function readEmbedCode(text) {
 export function toEmbed(text) {
   const code = readEmbedCode(text);
   if (code) return code[0];
-  const src = toEmbedSrc(text);
+  const src = toEmbedSrc(text) || otherPage(text);
   return src ? {
     src, title: '', width: 0, height: heightFor(src),
   } : null;
@@ -246,14 +259,12 @@ export function pageAddress(src) {
   return src;
 }
 
-const MAPS = /^(https?:)?\/\/((www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|goo\.gl\/maps|maps\.app\.goo\.gl)/i;
-
 /** Why `toEmbed` found nothing in `text`, for the person who typed it. */
 export function whyNoEmbed(text) {
   const typed = String(text || '').trim();
   if (!typed) return 'Paste a link or an embed code first.';
   if (MAPS.test(typed)) return 'For a map, choose Share, then "Embed a map" in Google Maps, and paste that code.';
-  if (/^</.test(typed)) return 'This embed code is not from a site that works here.';
+  if (/^</.test(typed)) return 'There is no page that can be shown in this embed code.';
   return readAddress(typed) && /\./.test(typed)
     ? 'This link cannot be embedded.' : 'This does not look like a link.';
 }

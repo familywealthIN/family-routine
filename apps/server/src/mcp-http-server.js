@@ -444,7 +444,7 @@ class HttpMCPServer {
                   isComplete: { type: 'boolean' },
                   isMilestone: { type: 'boolean' },
                   deadline: { type: 'string', description: 'Deadline date in DD-MM-YYYY format' },
-                  contribution: { type: 'string', description: 'Markdown notes / progress journal' },
+                  contribution: { type: 'string', description: 'Markdown notes / progress journal. <iframe src="https://…"></iframe> shows a page in the note' },
                   reward: { type: 'string' },
                   taskRef: { type: 'string', description: 'Routine task ID to link this goal to' },
                   goalRef: { type: 'string', description: 'Parent goal item ID (required when isMilestone is true)' },

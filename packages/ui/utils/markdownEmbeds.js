@@ -1,10 +1,9 @@
 /**
- * Which iframes user-written markdown may embed. The list belongs to the
- * markdown editor, which draws them; every host on it must also be in the
- * CSP's `frame-src` (markdownEmbeds.test.js checks that).
+ * Which iframes user-written markdown may embed. The rules belong to the
+ * markdown editor, which draws them; the CSP's `frame-src` has to let the same
+ * pages load (markdownEmbeds.test.js checks that).
  */
 export {
-  EMBED_HOSTS,
   allowedEmbedSrc,
   splitEmbeds,
   splitEmbeds as default,

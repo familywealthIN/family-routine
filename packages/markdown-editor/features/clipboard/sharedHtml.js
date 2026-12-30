@@ -96,6 +96,7 @@ export function restore(root) {
       const value = link.getAttribute(`data-embed-${name}`);
       if (value !== null) frame.setAttribute(name, value);
     });
+    frame.setAttribute('data-rn-embed', '');
     const line = link.parentNode;
     if (line.hasAttribute('data-pm-slice')) {
       frame.setAttribute('data-pm-slice', line.getAttribute('data-pm-slice'));

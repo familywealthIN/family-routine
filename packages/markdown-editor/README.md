@@ -88,7 +88,12 @@ the editor's own, chosen so that the note still reads well elsewhere:
 | Callout | `> [!NOTE]`, also `TIP`, `IMPORTANT`, `WARNING`, `CAUTION` |
 | Toggle | `> [!toggle]- Title`, or `+` when it starts open |
 | Picture width | `![alt\|300](https://…)` |
-| Embed | The `<iframe>` code of an allowed site (`features/media/embeds.js`). Only its address, title and size are read; the frame is drawn by the editor. |
+| Embed | The `<iframe>` code of any `https` page outside the app (`features/media/embeds.js`). Only its address, title and size are read; the frame is drawn by the editor, in a sandbox. |
+
+A page that its own site keeps out of frames stays blank, and no browser tells
+the editor that it did. The app around the editor has to let frames load: see
+`frame-src` in the web app's CSP. In a native app, frames must not reach the
+app's plugins: see `apps/ios/App/App/MainViewController.swift`.
 
 A block nobody edited is written back as it was, odd styles included. Markdown
 the editor has no block for is kept, and edited as its source.
